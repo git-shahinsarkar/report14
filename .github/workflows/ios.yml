@@ -1,0 +1,43 @@
+name: iOS (EAS)
+
+# iPhone অ্যাপ বানানো হয় Expo-র ক্লাউডে (EAS Build), কারণ iOS বানাতে Mac লাগে।
+# একবারের প্রস্তুতি (README → "iPhone অ্যাপ"): EXPO_TOKEN ও EAS_PROJECT_ID সিক্রেট, আর eas credentials দিয়ে Apple-এর সার্টিফিকেট।
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: "preview (নিজের/পরীক্ষকদের আইফোনে) বা production (App Store)"
+        required: true
+        default: preview
+        type: choice
+        options: [preview, production]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install packages
+        run: npm ci
+      - name: Typecheck
+        run: npx tsc --noEmit
+      - name: Check Expo token
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then echo "EXPO_TOKEN সিক্রেট বসানো নেই (README দেখুন)"; exit 1; fi
+      - name: Build on EAS
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          EAS_PROJECT_ID: ${{ secrets.EAS_PROJECT_ID }}
+        run: npx --yes eas-cli@latest build --platform ios --profile ${{ inputs.profile }} --non-interactive --no-wait

@@ -1,0 +1,101 @@
+name: Android APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# এই কাজটি শুধু কোড পড়ে; রিপোজিটরিতে কিছু লিখতে পারে না
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install packages
+        run: npm ci
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      # পুশ নোটিফিকেশন (ঐচ্ছিক): GOOGLE_SERVICES_JSON = google-services.json ফাইলের base64, EAS_PROJECT_ID = Expo প্রজেক্ট id
+      - name: Add push notification config
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then echo "$GOOGLE_SERVICES_JSON" | base64 -d > google-services.json; fi
+
+      - name: Generate the Android project
+        env:
+          EAS_PROJECT_ID: ${{ secrets.EAS_PROJECT_ID }}
+        run: npx expo prebuild --platform android --no-install
+
+      # নিজের গোপন চাবি (keystore) GitHub Secrets থেকে আসে; কোডে বা গিটে কখনো থাকে না।
+      # Secrets বসানো না থাকলে APK সবার-জানা debug চাবিতে সই হয় — সেটি শুধু নিজের পরীক্ষার জন্য।
+      - name: Prepare release signing
+        id: signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+            echo "file=$RUNNER_TEMP/release.jks" >> "$GITHUB_OUTPUT"
+            echo "name=report-app-apk" >> "$GITHUB_OUTPUT"
+          else
+            echo "file=" >> "$GITHUB_OUTPUT"
+            echo "name=report-app-TEST-ONLY-do-not-share" >> "$GITHUB_OUTPUT"
+            echo "::warning::RELEASE_KEYSTORE_BASE64 secret is not set. This APK is signed with the public debug key: use it only for your own testing, never share it."
+          fi
+
+      - name: Build the APK
+        working-directory: android
+        env:
+          EAS_PROJECT_ID: ${{ secrets.EAS_PROJECT_ID }}
+          RELEASE_STORE_FILE: ${{ steps.signing.outputs.file }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: ./gradlew assembleRelease --no-daemon
+
+      # নিরাপত্তা-জাল: R8 যদি WorkManager-এর constructor মুছে ফেলে, অ্যাপ খোলামাত্র বন্ধ হয় (expo issue #52173)।
+      # এমন APK তৈরি হলে এখানেই বিল্ড থামে, ফোনে যায় না।
+      - name: Check the APK will not crash on start (WorkManager kept)
+        run: |
+          APK=$(ls android/app/build/outputs/apk/release/*.apk | head -1)
+          DEXDUMP=$(ls "$ANDROID_HOME"/build-tools/*/dexdump 2>/dev/null | sort -V | tail -1)
+          if [ -z "$DEXDUMP" ]; then echo "::warning::dexdump not found; skipped the startup check"; exit 0; fi
+          rm -rf "$RUNNER_TEMP/dex" && mkdir -p "$RUNNER_TEMP/dex"
+          unzip -q -o "$APK" 'classes*.dex' -d "$RUNNER_TEMP/dex"
+          for d in "$RUNNER_TEMP"/dex/classes*.dex; do "$DEXDUMP" "$d"; done > "$RUNNER_TEMP/dex.txt"
+          for C in 'Landroidx/work/impl/WorkDatabase_Impl;' 'Landroidx/work/OverwritingInputMerger;'; do
+            if ! grep -qF "'$C'" "$RUNNER_TEMP/dex.txt"; then echo "::warning::$C not found in the APK (renamed?); skipped"; continue; fi
+            if ! awk -v c="$C" -v q="'" 'index($0, "Class descriptor  : " q c q) {f=1; next} f && /^Class #/ {exit} f' "$RUNNER_TEMP/dex.txt" | grep -q "name *: '<init>'"; then
+              echo "::error::$C lost its constructor (R8). The app would crash on start."; exit 1
+            fi
+          done
+          echo "OK: WorkManager constructors are kept"
+
+      - name: Remove the keystore and Firebase config from the runner
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks" google-services.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.signing.outputs.name }}
+          path: android/app/build/outputs/apk/release/*.apk

@@ -1,0 +1,20 @@
+# Supabase CLI দিয়ে বসালে (supabase functions deploy) এই সেটিং কাজে লাগে।
+# GitHub Actions → "Supabase deploy" প্রতিটি ফাংশনের verify_jwt এখান থেকে পড়ে; নতুন ফাংশন যোগ হলে এখানেও লিখুন।
+# eps: EPS পেমেন্ট শেষে ব্রাউজার লগইন ছাড়াই ফেরে, তাই গেটওয়েতে JWT যাচাই বন্ধ; ফাংশন নিজে init/verify-এ লগইন যাচাই করে।
+[functions.eps]
+verify_jwt = false
+
+[functions.courier]
+verify_jwt = true
+
+[functions.fraud]
+verify_jwt = true
+
+[functions.drive-token]
+verify_jwt = true
+
+[functions.send-push]
+verify_jwt = true
+
+[functions.org-push]
+verify_jwt = true

@@ -1,25 +1,122 @@
 {
   "expo": {
-    "name": "report-app",
+    "name": "ব্যক্তিগত রিপোর্ট",
     "slug": "report-app",
-    "version": "1.0.0",
+    "version": "1.1.2",
     "orientation": "portrait",
-    "icon": "./assets/icon.png",
+    "icon": "./assets/icons/navy.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": false,
+      "bundleIdentifier": "com.shahin.reportapp",
+      "buildNumber": "4",
+      "usesAppleSignIn": false,
+      "config": {
+        "usesNonExemptEncryption": false
+      },
+      "infoPlist": {
+        "CFBundleDevelopmentRegion": "bn",
+        "NSCameraUsageDescription": "QR কোড স্ক্যান ও ছবি তুলতে ক্যামেরা ব্যবহারের অনুমতি লাগবে।",
+        "NSPhotoLibraryUsageDescription": "প্রোফাইল ও সাংগঠনিক কাঠামোর ছবি বেছে নিতে আপনার ছবিগুলো দেখার অনুমতি লাগবে।",
+        "NSFaceIDUsageDescription": "অ্যাপ লক খুলতে Face ID ব্যবহারের অনুমতি লাগবে।",
+        "ITSAppUsesNonExemptEncryption": false,
+        "LSApplicationQueriesSchemes": [
+          "whatsapp",
+          "tel",
+          "sms"
+        ]
+      }
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
+        "backgroundColor": "#071a25",
+        "foregroundImage": "./assets/icons/navy-fg.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.shahin.reportapp",
+      "allowBackup": false,
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ],
+      "versionCode": 4
     },
     "web": {
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "plugins": [
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#071a25",
+          "image": "./assets/splash/blank.png",
+          "imageWidth": 1,
+          "resizeMode": "contain"
+        }
+      ],
+      "expo-font",
+      "expo-web-browser",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "প্রোফাইল ও সাংগঠনিক কাঠামোর ছবি বেছে নিতে আপনার ছবিগুলো দেখার অনুমতি লাগবে।",
+          "cameraPermission": "ছবি তুলতে ক্যামেরা ব্যবহারের অনুমতি লাগবে।",
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "QR কোড স্ক্যান করতে ক্যামেরা ব্যবহারের অনুমতি লাগবে।",
+          "recordAudioAndroid": false,
+          "microphonePermission": false
+        }
+      ],
+      [
+        "./plugins/withAppIcons",
+        {
+          "primary": "navy",
+          "icons": {
+            "navy": {
+              "image": "./assets/icons/navy.png",
+              "foreground": "./assets/icons/navy-fg.png",
+              "background": "#071a25"
+            },
+            "ivory": {
+              "image": "./assets/icons/ivory.png",
+              "foreground": "./assets/icons/ivory-fg.png",
+              "background": "#081e2c"
+            },
+            "blue": {
+              "image": "./assets/icons/blue.png",
+              "foreground": "./assets/icons/blue-fg.png",
+              "background": "#081e2c"
+            }
+          }
+        }
+      ],
+      "expo-secure-store",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "অ্যাপ লক খুলতে Face ID ব্যবহারের অনুমতি লাগবে।"
+        }
+      ],
+      "./plugins/withReleaseSigning",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#0B2434",
+          "defaultChannel": "default"
+        }
+      ],
+      "expo-background-task",
+      "./plugins/withKeepRules"
+    ],
+    "scheme": "reportapp",
+    "backgroundColor": "#071a25"
   }
 }

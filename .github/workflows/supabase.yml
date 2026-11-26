@@ -1,0 +1,160 @@
+name: Supabase deploy
+
+# ফোন থেকেই সার্ভারের সব Edge Function বসানো (eps, courier, fraud, org-push, drive-token, send-push…)
+# আর চাইলে supabase/schema.sql চালানো। GitHub → Actions → "Supabase deploy" → Run workflow।
+#
+# লাগবে (Settings → Secrets and variables → Actions → New repository secret):
+#   SUPABASE_ACCESS_TOKEN  — supabase.com/dashboard/account/tokens থেকে "Generate new token"
+#   SUPABASE_PROJECT_ID    — (ঐচ্ছিক) প্রজেক্টের ref; না দিলে nxbnoiqugbcfmmlldwxm
+#   SUPABASE_DB_URL        — (ঐচ্ছিক, শুধু schema চালাতে) Project Settings → Database → Connection string →
+#                            "Session pooler" (IPv4) — পাসওয়ার্ডসহ পুরো লাইন
+# ঐচ্ছিক ফাংশন-সিক্রেট (থাকলে Supabase-এ বসিয়ে দেয়): GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, ADMIN_ORIGINS, EXPO_ACCESS_TOKEN
+
+on:
+  workflow_dispatch:
+    inputs:
+      schema:
+        description: 'supabase/schema.sql-ও চালাবেন? (SUPABASE_DB_URL সিক্রেট লাগবে)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_ID || 'nxbnoiqugbcfmmlldwxm' }}
+      DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      RUN_SCHEMA: ${{ inputs.schema }}
+      # CI-তে কেউ "হ্যাঁ" চাপতে পারে না; সার্ভারে বদলের অনুমতি এখানেই
+      SUPABASE_YES: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Check secrets
+        run: |
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then
+            echo "::error title=SUPABASE_ACCESS_TOKEN নেই::supabase.com/dashboard/account/tokens থেকে টোকেন বানিয়ে GitHub → Settings → Secrets and variables → Actions-এ SUPABASE_ACCESS_TOKEN নামে রাখুন, তারপর আবার Run করুন।"
+            exit 1
+          fi
+          if ! echo "$PROJECT_REF" | grep -Eq '^[a-z]{20}$'; then
+            echo "::error title=প্রজেক্ট ref ভুল::SUPABASE_PROJECT_ID হবে ২০ অক্ষরের ছোট হাতের ref (যেমন nxbnoiqugbcfmmlldwxm)।"
+            exit 1
+          fi
+          if [ "$RUN_SCHEMA" = "true" ] && [ -z "$DB_URL" ]; then
+            echo "::error title=SUPABASE_DB_URL নেই::schema চালাতে Project Settings → Database → Connection string → Session pooler লাইনটি SUPABASE_DB_URL নামে সিক্রেটে রাখুন (অথবা schema ছাড়া Run করুন)।"
+            exit 1
+          fi
+          echo "প্রজেক্ট: $PROJECT_REF"
+
+      # ভার্সন বাঁধা: নতুন CLI-তে ফ্ল্যাগ বদলালেও এই কাজ ভাঙবে না
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.4.0
+
+      - name: Apply schema.sql
+        if: ${{ inputs.schema }}
+        run: |
+          psql --version
+          # schema.sql বারবার চালানো নিরাপদ (আগের ডেটা থাকে); প্রথম ভুলেই থামে
+          if psql "$DB_URL" -v ON_ERROR_STOP=1 -q -f supabase/schema.sql > "$RUNNER_TEMP/schema.log" 2>&1; then
+            echo "SCHEMA=ok" >> "$GITHUB_ENV"
+            echo "schema.sql চালানো হয়েছে"
+          else
+            tail -20 "$RUNNER_TEMP/schema.log"
+            echo "::error title=schema.sql চালানো যায়নি::ওপরের লগ দেখুন। সংযোগে সমস্যা হলে Session pooler (IPv4) লাইনটি দিন, Direct connection নয়।"
+            exit 1
+          fi
+
+      - name: Set function secrets (optional)
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          ADMIN_ORIGINS: ${{ secrets.ADMIN_ORIGINS }}
+          EXPO_ACCESS_TOKEN: ${{ secrets.EXPO_ACCESS_TOKEN }}
+        run: |
+          : > "$RUNNER_TEMP/fn.env"
+          chmod 600 "$RUNNER_TEMP/fn.env"
+          for k in GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET ADMIN_ORIGINS EXPO_ACCESS_TOKEN; do
+            v="${!k}"
+            if [ -n "$v" ]; then printf '%s=%s\n' "$k" "$v" >> "$RUNNER_TEMP/fn.env"; echo "সিক্রেট বসবে: $k"; fi
+          done
+          if [ -s "$RUNNER_TEMP/fn.env" ]; then
+            supabase secrets set --remote="$PROJECT_REF" --env-file "$RUNNER_TEMP/fn.env" --yes
+          else
+            echo "কোনো ঐচ্ছিক সিক্রেট দেওয়া নেই — আগেরগুলোই থাকবে"
+          fi
+          rm -f "$RUNNER_TEMP/fn.env"
+
+      - name: Deploy all Edge Functions
+        run: |
+          set -o pipefail
+          ok=""; bad=""
+          for dir in supabase/functions/*/; do
+            name=$(basename "$dir")
+            [ -f "$dir/index.ts" ] || continue
+            # config.toml-এ verify_jwt = false থাকলে গেটওয়ের JWT যাচাই বন্ধ (eps: EPS থেকে ব্রাউজার লগইন ছাড়া ফেরে)
+            verify=$(python3 - "$name" <<'PY'
+          import sys, tomllib
+          name = sys.argv[1]
+          try:
+              cfg = tomllib.load(open('supabase/config.toml', 'rb'))
+          except Exception:
+              cfg = {}
+          v = cfg.get('functions', {}).get(name, {}).get('verify_jwt', True)
+          print('false' if v is False else 'true')
+          PY
+          )
+            flag=""
+            [ "$verify" = "false" ] && flag="--no-verify-jwt"
+            echo "::group::$name (verify_jwt=$verify)"
+            if supabase functions deploy "$name" --remote="$PROJECT_REF" --use-api --yes $flag; then
+              ok="$ok $name"
+            else
+              bad="$bad $name"
+            fi
+            echo "::endgroup::"
+          done
+          echo "DEPLOYED=$ok" >> "$GITHUB_ENV"
+          echo "FAILED=$bad" >> "$GITHUB_ENV"
+          if [ -n "$bad" ]; then
+            echo "::error title=কিছু ফাংশন বসানো যায়নি::$bad — টোকেন ঠিক আছে কি না আর প্রজেক্ট ref ঠিক কি না দেখুন।"
+            exit 1
+          fi
+
+      - name: Check payment function
+        if: ${{ always() }}
+        run: |
+          sleep 5
+          body=$(curl -s --max-time 20 "https://$PROJECT_REF.supabase.co/functions/v1/eps?health=1" || true)
+          echo "eps health: $body"
+          echo "EPS_HEALTH=$body" >> "$GITHUB_ENV"
+
+      - name: Summary
+        if: ${{ always() }}
+        run: |
+          {
+            echo "## Supabase deploy — $PROJECT_REF"
+            echo ""
+            if [ -n "$DEPLOYED" ]; then echo "✅ বসানো হয়েছে:$DEPLOYED"; fi
+            if [ -n "$FAILED" ]; then echo ""; echo "❌ বসানো যায়নি:$FAILED"; fi
+            if [ "$SCHEMA" = "ok" ]; then echo ""; echo "✅ schema.sql চালানো হয়েছে"; fi
+            echo ""
+            case "$EPS_HEALTH" in
+              *'"configured":true'*) echo "💳 EPS পেমেন্ট: চালু আছে — অ্যাপ থেকে পেমেন্ট নেওয়া যাবে।" ;;
+              *'"configured":false'*) echo "⚠️ EPS ফাংশন বসেছে, কিন্তু EPS-এর চাবি বসানো হয়নি: Supabase → SQL Editor-এ eps-credentials.sql একবার চালান (তারপর ফাইলটি মুছে দিন)।" ;;
+              *) echo "⚠️ EPS ফাংশনের সাড়া পাওয়া যায়নি। কয়েক মিনিট পর অ্যাডমিন প্যানেল → EPS পেমেন্ট পাতায় অবস্থা দেখুন।" ;;
+            esac
+            echo ""
+            echo "অ্যাডমিন প্যানেল → ডেলিভারি ও সেটিং → পেমেন্ট পদ্ধতি থেকে 'অনলাইন পেমেন্ট (EPS)' ও 'ডোনেশন (EPS)' চালু আছে কি না দেখে নিন।"
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -39,3 +39,13 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# সই করার গোপন চাবি ও সার্ভারের গোপন ফাইল কখনো গিটে নয়
+*.keystore
+!debug.keystore
+*.jks
+keystore.base64.txt
+.env
+.env.*
+google-services.json
+GoogleService-Info.plist

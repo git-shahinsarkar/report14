@@ -1,0 +1,660 @@
+import React, { useEffect, useState } from 'react';
+import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
+import * as Clipboard from 'expo-clipboard';
+import QRCode from 'react-native-qrcode-svg';
+import { File, Paths } from 'expo-file-system';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { authConfigured, currentUser, googleLogin, signOut } from '../auth';
+import { bn, dateKey, longDate } from '../bn';
+import { loggedIn, pushProfile, useOnForeground, usePending } from '../cloud';
+import { DRIVE_BACKUP } from '../config';
+import { autoState, AutoState, backupNow, backupTime, driveReady, lastBackup, restoreNow, setAuto as setAutoBackup, setBackupMinute, syncAutoBackup, testDrive } from '../drive';
+import { TimeWheel } from '../timewheel';
+import { PROFILE_FIELDS } from '../forms';
+import { Icon } from '../icons';
+import { useLock } from '../lock';
+import { LOGOS, useLogoId, useSetLogo } from '../logo';
+import { SettingsSection, useNav } from '../nav';
+import { SIGN_FONTS, useIdentity, useMySign, useSigns } from '../sign';
+import { Doc, PROFILE_KEY, useDoc, useStore } from '../store';
+import { C, F } from '../theme';
+import { Btn, Card, Dialog, FieldGrid, Group, Header, Notice, Rise, Row, s, SignText, THEMES, useSaved, useSetTheme, useThemeId } from '../ui';
+import { useInboxMsgs } from '../orgmsg';
+import { APP_VERSION } from '../update';
+
+const TITLES: Record<SettingsSection, string> = {
+  profile: 'প্রোফাইল সম্পাদনা',
+  sign: 'আমার সিগনেচার',
+  logo: 'অ্যাপের লোগো',
+  theme: 'থিম',
+  backup: 'Google Drive ব্যাকআপ',
+  signers: 'যাঁরা সিগনেচার দিয়েছেন',
+};
+
+/** তারিখ ও সময়, যেমন "১৬ নভেম্বর ২০২৬, ২২:৩০" */
+function stamp(ms: number): string {
+  const d = new Date(ms);
+  const two = (n: number) => (n < 10 ? '0' + n : '' + n);
+  return longDate(dateKey(d)) + ', ' + bn(two(d.getHours()) + ':' + two(d.getMinutes()));
+}
+
+/** সেটিং: section না দিলে মূল তালিকা, দিলে সেই অংশের পাতা */
+export default function Settings({ section }: { section?: SettingsSection }) {
+  const nav = useNav();
+  const insets = useSafeAreaInsets();
+  const pad = { paddingBottom: Math.max(insets.bottom, 16) + 8 };
+  return (
+    <View style={s.screen}>
+      <Header title={section ? TITLES[section] : 'সেটিং'} onBack={nav.back} />
+      <Rise>
+        <ScrollView contentContainerStyle={[s.body, pad]} keyboardShouldPersistTaps="handled">
+          {section === 'profile' ? <ProfileForm /> : section === 'sign' ? <SignForm /> : section === 'logo' ? <LogoPicker /> : section === 'theme' ? <ThemePicker /> : section === 'backup' ? <Backup /> : section === 'signers' ? <Signers /> : <Menu />}
+        </ScrollView>
+      </Rise>
+    </View>
+  );
+}
+
+function Menu() {
+  return (
+    <>
+      <ProfileHero />
+      <SettingsList />
+    </>
+  );
+}
+
+/** ওপরের প্রোফাইল কার্ড: ছবি, নাম, দায়িত্ব, ই-মেইল ও পরিচয় কোড; চাপলে প্রোফাইল সম্পাদনা */
+export function ProfileHero() {
+  const nav = useNav();
+  const p = useDoc(PROFILE_KEY) ?? {};
+  const code = useIdentity();
+  const [email, setEmail] = useState('');
+  useEffect(() => {
+    currentUser().then((u) => setEmail(u?.email ?? ''));
+  }, []);
+  const sub = [p.rank, p.duty, p.branch].filter(Boolean).join(' · ');
+  const facts = [p.inst, p.dept, p.year].filter((x) => (x ?? '').trim() !== '');
+  const [qr, setQr] = useState(false);
+  const [copied, setCopied] = useState(false);
+  return (
+    <>
+    <Pressable onPress={() => nav.go({ name: 'settings', section: 'profile' })} accessibilityRole="button" accessibilityLabel="প্রোফাইল সম্পাদনা" style={({ pressed }) => [st.hero, pressed && { opacity: 0.94, transform: [{ scale: 0.99 }] }]}>
+      <View pointerEvents="none" style={st.heroGlow} />
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+        <View style={st.heroAvatar}>
+          {p.photo ? <Image source={{ uri: p.photo }} accessibilityLabel="প্রোফাইলের ছবি" style={st.heroPhoto} /> : <Icon name="user" size={30} color={C.white} />}
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={st.heroName} numberOfLines={2}>{p.name || 'নাম লেখা হয়নি'}</Text>
+          {sub ? <Text style={st.heroSub} numberOfLines={2}>{sub}</Text> : null}
+          {email ? <Text style={st.heroSub} numberOfLines={1}>{email}</Text> : null}
+        </View>
+        <View style={st.heroEdit}>
+          <Icon name="pen" size={16} width={2.2} color={C.white} />
+        </View>
+      </View>
+      {facts.length ? <Text style={st.heroFacts} numberOfLines={2}>{facts.join(' · ')}</Text> : null}
+      <Pressable onPress={() => code && setQr(true)} accessibilityRole="button" accessibilityLabel="পরিচয় কোডের QR দেখুন" style={({ pressed }) => [st.codeRow, pressed && { opacity: 0.8 }]}>
+        <View style={{ flex: 1 }}>
+          <Text style={st.codeLabel} numberOfLines={1}>{email ? 'স্থায়ী পরিচয় কোড · চাপলে QR' : 'পরিচয় কোড (লগইন ছাড়া, এই ফোনের)'}</Text>
+          <Text style={st.code} numberOfLines={1} adjustsFontSizeToFit>{code ?? '…'}</Text>
+        </View>
+        <View style={st.qrChip}>
+          <Icon name="qr" size={22} color={C.navy} width={2} />
+        </View>
+      </Pressable>
+    </Pressable>
+    <Dialog visible={qr} onClose={() => { setQr(false); setCopied(false); }} title="আমার পরিচয় কোড">
+      <View style={{ alignItems: 'center', gap: 12 }}>
+        <View style={st.qrBox} accessible accessibilityLabel="পরিচয় কোডের QR">
+          {code ? <QRCode value={'RPT-ID:' + code} size={210} color={C.navy} backgroundColor={C.white} /> : null}
+        </View>
+        <Text style={st.qrName}>{p.name || ''}</Text>
+        <Text style={st.qrCode}>{code ?? ''}</Text>
+        <Text style={[s.muted, { textAlign: 'center' }]}>দায়িত্বশীল এই QR স্ক্যান করে বা কোডটি লিখে আপনাকে চিনতে পারবেন।</Text>
+      </View>
+      <Btn title={copied ? 'কপি হয়েছে ✓' : 'কোড কপি করুন'} kind="outline" onPress={async () => { if (code) { await Clipboard.setStringAsync(code); setCopied(true); } }} />
+    </Dialog>
+    </>
+  );
+}
+
+/** সেটিংয়ের সব অংশ (প্রোফাইল কার্ডের নিচে বসে): অ্যাকাউন্ট, সংগঠন, অ্যাপ, নিরাপত্তা, লগআউট */
+export function SettingsList() {
+  const nav = useNav();
+  const mine = useMySign();
+  const { signers } = useSigns();
+  const logoId = useLogoId();
+  const themeId = useThemeId();
+  const pending = usePending();
+  const [email, setEmail] = useState('');
+  const [asking, setAsking] = useState(false);
+  const [last, setLast] = useState<number | null>(null);
+  const [auto, setAuto] = useState<AutoState | null>(null);
+  const lock = useLock();
+  const msgs = useInboxMsgs();
+  const [lockNote, setLockNote] = useState('');
+  const toggleLock = async (on: boolean) => setLockNote((await lock.setEnabled(on)) ?? '');
+
+  useEffect(() => {
+    currentUser().then((u) => setEmail(u?.email ?? ''));
+    lastBackup().then(setLast);
+    autoState().then(setAuto);
+  }, []);
+
+  const online = email !== '';
+
+  return (
+    <>
+      <Group title="অ্যাকাউন্ট">
+        <Row icon="user" tint="#0A6A94" title="প্রোফাইল সম্পাদনা" sub="নাম, ছবি, সাংগঠনিক মান, শিক্ষাপ্রতিষ্ঠান" onPress={() => nav.go({ name: 'settings', section: 'profile' })} />
+        <Row icon="pen" tint="#0A6A94" title="আমার সিগনেচার" sub={mine.text ? 'ঠিক করা আছে' : 'এখনো ঠিক করা হয়নি'} onPress={() => nav.go({ name: 'settings', section: 'sign' })} last />
+      </Group>
+
+      <Group title="সংগঠন">
+        <Row icon="tree" tint="#7C3AED" title="সাংগঠনিক কাঠামো" sub="কেন্দ্র থেকে উপশাখা: ইউনিট, দায়িত্বশীল ও জনশক্তি" onPress={() => nav.go({ name: 'org' })} />
+        <Row icon="megaphone" tint="#7C3AED" title="সাংগঠনিক বার্তা" sub={msgs.unread ? bn(msgs.unread) + 'টি নতুন বার্তা' : 'দায়িত্বশীলের নোটিশ, ছবি ও লিংক'} badge={msgs.unread} onPress={() => nav.go({ name: 'orgMessages' })} />
+        <Row
+          icon="inbox"
+          tint="#7C3AED"
+          title="রিপোর্টের ইনবক্স"
+          sub={pending > 0 ? bn(pending) + 'টি রিপোর্টে সিগনেচার বাকি' : 'পাওয়া ও পাঠানো রিপোর্ট'}
+          badge={pending}
+          onPress={() => nav.go({ name: 'inbox' })}
+        />
+        <Row icon="users" tint="#7C3AED" title="যাঁরা সিগনেচার দিয়েছেন" sub={bn(Object.keys(signers).length) + ' জন'} onPress={() => nav.go({ name: 'settings', section: 'signers' })} last />
+      </Group>
+
+      <Group title="অ্যাপ">
+        <Row icon="moon" tint="#0F766E" title="থিম" sub={THEMES.find((x) => x.id === themeId)?.name} onPress={() => nav.go({ name: 'settings', section: 'theme' })} />
+        <Row icon="namaz" tint="#0F766E" title="নামাজের সেটিং" sub="মসজিদের জামায়াতের সময়" onPress={() => nav.go({ name: 'namaz' })} />
+        <Row icon="image" tint="#0F766E" title="অ্যাপের লোগো" sub={LOGOS.find((l) => l.id === logoId)?.name} onPress={() => nav.go({ name: 'settings', section: 'logo' })} />
+        <Row
+          icon="cloud"
+          tint="#0F766E"
+          title="Google Drive ব্যাকআপ"
+          sub={(auto?.on ? 'প্রতিদিন ' + clock(auto.time) + '-এ নিজে থেকে · ' : '') + (last ? 'শেষ: ' + stamp(last) : 'এখনো ব্যাকআপ নেওয়া হয়নি')}
+          onPress={() => nav.go({ name: 'settings', section: 'backup' })}
+          last
+        />
+      </Group>
+
+      <Group title="নিরাপত্তা">
+        <Row
+          icon="lock"
+          tint="#B45309"
+          title="অ্যাপ লক"
+          sub={lock.enabled ? 'চালু: খুলতে আঙুলের ছাপ, চেহারা বা পিন লাগবে' : 'বন্ধ: চালু করলে অন্য কেউ আপনার রিপোর্ট খুলতে পারবে না'}
+          onPress={() => toggleLock(!lock.enabled)}
+          right={<Switch value={lock.enabled} onValueChange={toggleLock} trackColor={{ true: C.blue, false: C.line }} thumbColor={C.white} accessibilityLabel="অ্যাপ লক" />}
+          last
+        />
+      </Group>
+      {lockNote ? <Notice text={lockNote} /> : null}
+
+      {online ? (
+        <Group>
+          <Row icon="logout" title="লগআউট" sub="রিপোর্ট এই ফোনেই থেকে যাবে" onPress={() => setAsking(true)} danger last />
+        </Group>
+      ) : authConfigured ? (
+        <Btn title="Google দিয়ে লগইন করুন" onPress={async () => { if (!(await googleLogin())) currentUser().then((u) => setEmail(u?.email ?? '')); }} />
+      ) : null}
+
+      <View style={st.footer}>
+        <Text style={st.footerName}>ব্যক্তিগত রিপোর্ট</Text>
+        <Text style={s.muted}>সংস্করণ {APP_VERSION}</Text>
+      </View>
+
+      <Dialog visible={asking} onClose={() => setAsking(false)} title="লগআউট করবেন?">
+        <Text style={st.text}>আপনার রিপোর্ট এই ফোনেই থাকবে। আবার লগইন করলে একই পরিচয় কোড ফিরে পাবেন।</Text>
+        <Btn title="লগআউট" onPress={() => { setAsking(false); signOut(); }} />
+        <Btn kind="outline" title="থাক" onPress={() => setAsking(false)} />
+      </Dialog>
+    </>
+  );
+}
+
+function ProfileForm() {
+  const nav = useNav();
+  const { saveDoc } = useStore();
+  const flash = useSaved();
+  const mine = useMySign();
+  const stored = useDoc(PROFILE_KEY);
+  // কাঠামোতে অনুমোদিত হলে দায়িত্ব, শাখা ও মান কাঠামো থেকেই আসে (এখানে বদলানো যায় না)
+  const linked = useDoc('orgmember');
+  const [profile, setProfile] = useState<Doc | null>(null);
+  useEffect(() => {
+    if (stored && profile === null) setProfile(stored);
+  }, [stored, profile]);
+  const p = profile ?? {};
+
+  /** গ্যালারি থেকে ছবি বেছে অ্যাপের নিজের ফোল্ডারে কপি করে রাখে */
+  const pickPhoto = async () => {
+    try {
+      const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.6 });
+      if (r.canceled || !r.assets[0]) return;
+      const target = new File(Paths.document, 'profile-' + Date.now() + '.jpg');
+      new File(r.assets[0].uri).copy(target);
+      setProfile({ ...p, photo: target.uri });
+    } catch {
+      // ছবি নেওয়া না গেলে আগের ছবিই থাকে
+    }
+  };
+
+  return (
+    <Card>
+      <Pressable onPress={pickPhoto} accessibilityRole="button" accessibilityLabel="প্রোফাইলের ছবি বদলান" style={st.photoRow}>
+        <View style={st.avatar}>
+          {p.photo ? <Image source={{ uri: p.photo }} style={st.photo} /> : <Icon name="user" size={28} />}
+          <View style={st.camera}>
+            <Icon name="camera" size={14} color={C.white} width={2} />
+          </View>
+        </View>
+        <Text style={s.link}>ছবি বেছে নিন</Text>
+      </Pressable>
+      {linked?.on === '1' ? (
+        <View style={st.orgLock}>
+          <Icon name="shieldCheck" size={18} width={2} color="#15803D" />
+          <View style={{ flex: 1 }}>
+            <Text style={st.orgLockTitle}>সাংগঠনিক কাঠামো থেকে বসানো</Text>
+            <Text style={st.orgLockText}>{[linked.duty, linked.branch, linked.rank].filter(Boolean).join(' · ')}</Text>
+          </View>
+        </View>
+      ) : null}
+      <FieldGrid
+        fields={linked?.on === '1' ? PROFILE_FIELDS.filter((f) => f.k !== 'duty' && f.k !== 'branch' && !(f.k === 'rank' && linked.rank)) : PROFILE_FIELDS}
+        values={p}
+        onChange={(k, t) => setProfile({ ...p, [k]: t })}
+      />
+      <Btn
+        title="প্রোফাইল সংরক্ষণ করুন"
+        onPress={async () => {
+          await saveDoc(PROFILE_KEY, p);
+          flash();
+          nav.back();
+          // লগইন থাকলে সার্ভারেও তোলে, যাতে দায়িত্বশীল হালনাগাদ নাম দেখেন
+          if (await loggedIn()) pushProfile(p, mine).catch(() => {});
+        }}
+      />
+    </Card>
+  );
+}
+
+function SignForm() {
+  const nav = useNav();
+  const { saveDoc } = useStore();
+  const flash = useSaved();
+  const mine = useMySign();
+  const profile = useDoc(PROFILE_KEY) ?? {};
+  const [text, setText] = useState<string | null>(null);
+  const [font, setFont] = useState<string | null>(null);
+  const signText = text ?? mine.text;
+  const signFont = font ?? mine.font;
+
+  return (
+    <Card>
+      <View style={st.preview}>
+        <SignText text={signText || 'Signature'} font={signFont} size={38} color={C.blue} />
+      </View>
+      <View style={{ gap: 6 }}>
+        <Text style={s.label}>সিগনেচারে যা লেখা থাকবে</Text>
+        <TextInput value={signText} onChangeText={setText} placeholder="যেমন: Shahin" accessibilityLabel="সিগনেচারের লেখা" style={s.input} />
+        <Text style={s.muted}>এই ফন্টগুলো ইংরেজি অক্ষরের; বাংলায় লিখলে সাধারণ অক্ষরে দেখাবে।</Text>
+      </View>
+      <View style={s.grid} accessibilityRole="radiogroup">
+        {SIGN_FONTS.map((f) => {
+          const on = f.id === signFont;
+          return (
+            <View key={f.id} style={s.half}>
+              <Pressable onPress={() => setFont(f.id)} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={f.name} style={[st.fontBox, on && st.picked]}>
+                <SignText text={signText || 'Signature'} font={f.id} size={24} />
+              </Pressable>
+            </View>
+          );
+        })}
+      </View>
+      <Btn
+        title="সিগনেচার সংরক্ষণ করুন"
+        disabled={signText.trim() === ''}
+        onPress={async () => {
+          const next = { text: signText.trim(), font: signFont };
+          await saveDoc('mysign', next);
+          flash();
+          nav.back();
+          if (await loggedIn()) pushProfile(profile, next).catch(() => {});
+        }}
+      />
+    </Card>
+  );
+}
+
+function LogoPicker() {
+  const current = useLogoId();
+  const setLogo = useSetLogo();
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const pick = async (id: string) => {
+    if (busy || id === current) return;
+    setBusy(true);
+    const iconChanged = await setLogo(id);
+    setBusy(false);
+    setNote(
+      iconChanged
+        ? 'লোগো বদলেছে। ফোনের হোম স্ক্রিনের আইকন কয়েক সেকেন্ডের মধ্যে বদলে যাবে; কিছু ফোনে অ্যাপ একবার বন্ধ হয়ে যেতে পারে।'
+        : 'অ্যাপের ভেতরের লোগো বদলেছে। এই ফোনে হোম স্ক্রিনের আইকন বদলানো যায়নি।'
+    );
+  };
+
+  return (
+    <>
+      <Card>
+        <Text style={st.text}>একটি লোগো বেছে নিন। হোম পেজ, লগইন পাতা ও ফোনের হোম স্ক্রিনের আইকন — সব জায়গায় এটি বসবে।</Text>
+        <View style={{ gap: 12 }} accessibilityRole="radiogroup">
+          {LOGOS.map((l) => {
+            const on = l.id === current;
+            return (
+              <Pressable key={l.id} onPress={() => pick(l.id)} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={l.name} style={[st.logoRow, on && st.picked]}>
+                <Image source={l.src} style={st.logoImg} />
+                <View style={{ flex: 1 }}>
+                  <Text style={st.logoName}>{l.name}</Text>
+                  <Text style={s.muted}>{on ? 'এখন এটি চলছে' : 'বেছে নিতে চাপ দিন'}</Text>
+                </View>
+                <View style={[st.radio, on && { backgroundColor: C.blue, borderColor: C.blue }]}>
+                  {on ? <Icon name="check" size={16} color={C.white} width={3} /> : null}
+                </View>
+              </Pressable>
+            );
+          })}
+        </View>
+      </Card>
+      {note ? <Notice text={note} /> : null}
+    </>
+  );
+}
+
+function ThemePicker() {
+  const current = useThemeId();
+  const setTheme = useSetTheme();
+  return (
+    <Card>
+      <Text style={st.text}>অ্যাপের চেহারা বেছে নিন। চাপ দিলেই পুরো অ্যাপে বদলে যায়।</Text>
+      <View style={{ gap: 12 }} accessibilityRole="radiogroup">
+        {THEMES.map((t) => {
+          const on = t.id === current;
+          const glass = t.id === 'glass';
+          return (
+            <Pressable key={t.id} onPress={() => setTheme(t.id)} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={t.name} style={[st.logoRow, on && st.picked]}>
+              {/* থিমের ছোট নমুনা: হেডার, কার্ড ও মেনু */}
+              <View style={[st.swatch, { backgroundColor: glass ? '#BFE3F5' : C.ground }]}>
+                {glass ? <View style={st.swatchGlow} /> : null}
+                <View style={[st.swatchHead, glass ? st.swatchGlass : { backgroundColor: C.navy }]} />
+                <View style={[st.swatchCard, glass ? st.swatchGlass : { backgroundColor: C.white }]} />
+                <View style={[st.swatchTab, glass ? st.swatchGlass : { backgroundColor: C.white, borderWidth: 1, borderColor: C.line }]} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={st.logoName}>{t.name}</Text>
+                <Text style={s.muted}>{t.sub}</Text>
+              </View>
+              <View style={[st.radio, on && { backgroundColor: C.blue, borderColor: C.blue }]}>
+                {on ? <Icon name="check" size={16} color={C.white} width={3} /> : null}
+              </View>
+            </Pressable>
+          );
+        })}
+      </View>
+    </Card>
+  );
+}
+
+/** ৯৫৫ → "রাত ১১:৫৫" */
+function clock(min: number): string {
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  const part = h < 4 ? 'রাত' : h < 6 ? 'ভোর' : h < 12 ? 'সকাল' : h < 15 ? 'দুপুর' : h < 18 ? 'বিকাল' : h < 20 ? 'সন্ধ্যা' : 'রাত';
+  return part + ' ' + bn(h % 12 || 12) + ':' + bn(String(m).padStart(2, '0'));
+}
+
+function Backup() {
+  const { reload } = useStore();
+  const flash = useSaved();
+  const [ready, setReady] = useState<boolean | null>(null);
+  const [local, setLocal] = useState<number | null>(null);
+  const [remote, setRemote] = useState<number | null>(null);
+  const [auto, setAuto] = useState<AutoState | null>(null);
+  const [busy, setBusy] = useState('');
+  const [note, setNote] = useState('');
+  const [asking, setAsking] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const [pickMin, setPickMin] = useState(23 * 60 + 55);
+
+  const refresh = async () => {
+    const ok = await driveReady();
+    setReady(ok);
+    setLocal(await lastBackup());
+    setAuto(await autoState());
+    if (ok) backupTime().then(setRemote).catch(() => {});
+  };
+  useEffect(() => {
+    refresh();
+  }, []);
+  useOnForeground(() => {
+    syncAutoBackup().then(refresh).catch(() => {});
+  });
+
+  const run = async (label: string, job: () => Promise<void>) => {
+    setBusy(label);
+    setNote('');
+    try {
+      await job();
+    } catch (e) {
+      setNote(e instanceof Error ? e.message : 'কাজটি হয়নি।');
+    }
+    setBusy('');
+    refresh();
+  };
+  const connect = () =>
+    run('Google খোলা হচ্ছে…', async () => {
+      const error = await googleLogin();
+      if (error) throw new Error(error);
+      await syncAutoBackup();
+    });
+
+  if (!authConfigured || !DRIVE_BACKUP) {
+    return <Notice text="সার্ভার যুক্ত না থাকায় ব্যাকআপ এখন বন্ধ। লগইন চালু হলে এখান থেকে ব্যাকআপ নেওয়া যাবে।" />;
+  }
+
+  return (
+    <>
+      <Card>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <View style={[st.status, { backgroundColor: ready ? C.sky100 : C.amberBg }]}>
+            <Icon name="cloud" size={24} width={2} color={ready ? C.blue : C.amberLine} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={st.logoName}>{ready === null ? 'দেখা হচ্ছে…' : ready ? 'Drive সংযুক্ত আছে' : 'Drive সংযুক্ত নেই'}</Text>
+            <Text style={s.muted}>{local ? 'এই ফোন থেকে শেষ ব্যাকআপ: ' + stamp(local) : 'এই ফোন থেকে এখনো ব্যাকআপ হয়নি'}</Text>
+            {remote ? <Text style={s.muted}>Drive-এ থাকা ব্যাকআপ: {stamp(remote)}</Text> : null}
+          </View>
+        </View>
+        {busy ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <ActivityIndicator color={C.blue} />
+            <Text style={st.text}>{busy}</Text>
+          </View>
+        ) : ready ? (
+          <>
+            <Btn title="এখনই ব্যাকআপ নিন" onPress={() => run('ব্যাকআপ নেওয়া হচ্ছে…', async () => { await backupNow(); flash(); })} />
+            <Btn kind="outline" title="ব্যাকআপ থেকে ফিরিয়ে আনুন" onPress={() => setAsking(true)} />
+          </>
+        ) : (
+          <Btn title="Google Drive সংযুক্ত করুন" onPress={connect} />
+        )}
+      </Card>
+      {note ? <Notice text={note} /> : null}
+
+      {auto ? (
+        <Card style={{ gap: 12 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <View style={[st.status, { backgroundColor: auto.on ? '#DCFCE7' : C.ground }]}>
+              <Icon name="clock" size={22} width={2} color={auto.on ? '#047857' : C.muted} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={st.logoName}>প্রতিদিন স্বয়ংক্রিয় ব্যাকআপ</Text>
+              <Text style={s.muted}>
+                {auto.on ? 'চালু · প্রতিদিন ' + clock(auto.time) + '-এ, অ্যাপ বন্ধ থাকলেও' : !auto.wanted ? 'বন্ধ করা আছে' : 'Drive একবার সংযুক্ত করলেই চালু হবে'}
+              </Text>
+            </View>
+            <Switch
+              value={auto.wanted}
+              onValueChange={(v) => {
+                setAuto({ ...auto, wanted: v, on: v && auto.linked });
+                setAutoBackup(v).then(refresh);
+              }}
+              trackColor={{ true: C.blue, false: C.line }}
+              thumbColor={C.white}
+              accessibilityLabel="প্রতিদিনের স্বয়ংক্রিয় ব্যাকআপ"
+            />
+          </View>
+          {auto.wanted ? (
+            <Pressable onPress={() => { setPickMin(auto.time); setPicking(true); }} accessibilityRole="button" accessibilityLabel="ব্যাকআপের সময় বদলান" style={st.timeRow}>
+              <Text style={st.timeLabel}>ব্যাকআপের সময়</Text>
+              <Text style={st.timeValue}>{clock(auto.time)}</Text>
+              <Icon name="pen" size={16} width={2} color={C.blue} />
+            </Pressable>
+          ) : null}
+          {auto.wanted && !auto.linked ? (
+            <>
+              <Text style={st.hint}>Google দিয়ে একবার Drive সংযুক্ত করুন। এরপর আর কখনো লগইন বা সংযোগ লাগবে না, প্রতিদিন নিজে থেকেই ব্যাকআপ যাবে।</Text>
+            </>
+          ) : null}
+          {auto.on && !auto.background ? (
+            <Text style={st.hint}>ফোনে ব্যাটারি সেভার বা "ব্যাকগ্রাউন্ড রিফ্রেশ" বন্ধ থাকায় অ্যাপ বন্ধ অবস্থায় ব্যাকআপ দেরিতে হতে পারে। অ্যাপ খুললেই বাকি ব্যাকআপ সঙ্গে সঙ্গে হয়ে যাবে।</Text>
+          ) : null}
+          {auto.last ? (
+            <Text style={[s.muted, { color: auto.last.ok ? '#047857' : '#B91C1C' }]}>
+              শেষ স্বয়ংক্রিয় ব্যাকআপ: {stamp(auto.last.at)} · {auto.last.ok ? 'সফল' : 'হয়নি' + (auto.last.msg ? ' (' + auto.last.msg + ')' : '')}
+            </Text>
+          ) : null}
+          {auto.on ? (
+            <Text style={[s.link, { alignSelf: 'flex-start' }]} onPress={() => run('সংযোগ পরীক্ষা হচ্ছে…', async () => { await testDrive(); setNote('✓ সংযোগ ঠিক আছে — স্বয়ংক্রিয় ব্যাকআপ চলবে।'); })}>
+              সংযোগ পরীক্ষা করুন
+            </Text>
+          ) : null}
+        </Card>
+      ) : null}
+
+      <Card style={{ gap: 8 }}>
+        <Text style={st.text}>• ব্যাকআপ যায় আপনার নিজের Google Drive-এর লুকানো অ্যাপ-ফোল্ডারে। অন্য কেউ বা অন্য অ্যাপ এটি দেখতে পায় না।</Text>
+        <Text style={st.text}>• রিপোর্ট, পরিকল্পনা, প্রোফাইল, সিগনেচার আর পুরো সাংগঠনিক কাঠামো (ছবিসহ) ব্যাকআপে যায়।</Text>
+        <Text style={st.text}>• বেছে নেওয়া সময়ে ফোন বন্ধ থাকলে চালু হওয়ার পর, বা অ্যাপ খুললেই বাকি ব্যাকআপটা হয়ে যায়।</Text>
+        <Text style={st.text}>• Drive-এর সংযোগ নিজে থেকেই নবায়ন হয়। শুধু Google অ্যাকাউন্ট থেকে অনুমতি তুলে নিলে আবার সংযুক্ত করতে হবে।</Text>
+        <Text style={st.text}>• নতুন ফোনে লগইন করলে ব্যাকআপ নিজে থেকেই ফিরে আসে।</Text>
+      </Card>
+
+      <Dialog visible={picking} onClose={() => setPicking(false)} title="কখন ব্যাকআপ হবে?">
+        <TimeWheel value={pickMin} onChange={setPickMin} />
+        <Btn
+          title={'প্রতিদিন ' + clock(pickMin) + '-এ'}
+          onPress={async () => {
+            setPicking(false);
+            await setBackupMinute(pickMin);
+            await syncAutoBackup();
+            refresh();
+            flash();
+          }}
+        />
+      </Dialog>
+
+      <Dialog visible={asking} onClose={() => setAsking(false)} title="ব্যাকআপ থেকে ফিরিয়ে আনবেন?">
+        <Text style={st.text}>Drive-এর ব্যাকআপে যে মাসগুলো আছে, এই ফোনে সেই মাসগুলোর এখনকার লেখা বদলে যাবে। এটি আর ফেরানো যাবে না।</Text>
+        <Btn
+          title="ফিরিয়ে আনুন"
+          onPress={() => {
+            setAsking(false);
+            run('ফিরিয়ে আনা হচ্ছে…', async () => {
+              if (!(await restoreNow())) throw new Error('Drive-এ কোনো ব্যাকআপ পাওয়া যায়নি।');
+              await reload();
+              flash();
+            });
+          }}
+        />
+        <Btn kind="outline" title="থাক" onPress={() => setAsking(false)} />
+      </Dialog>
+    </>
+  );
+}
+
+function Signers() {
+  const nav = useNav();
+  const { signs, signers } = useSigns();
+  const codes = Object.keys(signers);
+  if (codes.length === 0) return <Card><Text style={st.text}>এখনো কেউ সিগনেচার দেননি।</Text></Card>;
+  return (
+    <Group>
+      {codes.map((c, i) => {
+        const who = signers[c];
+        const list = signs.filter((x) => x.signer === c);
+        const lastSign = list[list.length - 1];
+        return (
+          <Row
+            key={c}
+            icon="user"
+            title={who.name || 'নাম নেই'}
+            sub={([who.duty, who.branch].filter(Boolean).join(' · ') || c) + ' · ' + bn(list.length) + ' বার' + (lastSign ? ' · শেষ ' + longDate(lastSign.date) : '')}
+            onPress={() => nav.go({ name: 'signer', code: c })}
+            last={i === codes.length - 1}
+          />
+        );
+      })}
+    </Group>
+  );
+}
+
+const st = StyleSheet.create({
+  hero: { backgroundColor: C.navy, borderRadius: 24, padding: 18, gap: 16, overflow: 'hidden' },
+  heroGlow: { position: 'absolute', width: 220, height: 220, borderRadius: 110, backgroundColor: C.blue, opacity: 0.35, top: -90, right: -60 },
+  heroAvatar: { width: 68, height: 68, borderRadius: 34, backgroundColor: C.navy2, borderWidth: 2, borderColor: C.sky, alignItems: 'center', justifyContent: 'center' },
+  heroPhoto: { width: 64, height: 64, borderRadius: 32 },
+  heroName: { fontFamily: F.h6, fontSize: 20, color: C.white, lineHeight: 28 },
+  heroSub: { fontFamily: F.b4, fontSize: 13, color: C.onNavy, lineHeight: 20 },
+  heroEdit: { width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.12)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center' },
+  heroFacts: { fontFamily: F.b4, fontSize: 13, color: C.onNavy, lineHeight: 19, marginTop: -6 },
+  qrChip: { width: 42, height: 42, borderRadius: 12, backgroundColor: C.sky, alignItems: 'center', justifyContent: 'center' },
+  qrBox: { padding: 14, backgroundColor: C.white, borderRadius: 20, borderWidth: 1, borderColor: C.line },
+  qrName: { fontFamily: F.h6, fontSize: 18, color: C.navy },
+  qrCode: { fontFamily: F.h6, fontSize: 16, letterSpacing: 2, color: C.blue },
+  codeRow: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: 'rgba(255,255,255,0.08)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)', borderRadius: 16, paddingVertical: 10, paddingHorizontal: 14 },
+  codeLabel: { fontFamily: F.b4, fontSize: 12, color: C.onNavy, lineHeight: 18 },
+  code: { fontFamily: F.h7, fontSize: 22, letterSpacing: 2, color: C.white, lineHeight: 30 },
+  text: { fontFamily: F.b4, fontSize: 15, lineHeight: 24, color: C.navy },
+  orgLock: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 14, backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#BBF7D0', marginBottom: 12 },
+  orgLockTitle: { fontFamily: F.b6, fontSize: 13, color: '#166534' },
+  orgLockText: { fontFamily: F.b5, fontSize: 14, color: C.navy },
+  timeRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, minHeight: 52, borderRadius: 14, backgroundColor: C.sky100 },
+  timeLabel: { flex: 1, fontFamily: F.b5, fontSize: 14, color: C.navy },
+  timeValue: { fontFamily: F.h6, fontSize: 18, color: C.blue },
+  photoRow: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 64 },
+  avatar: { width: 64, height: 64, borderRadius: 32, backgroundColor: C.sky100, alignItems: 'center', justifyContent: 'center' },
+  photo: { width: 64, height: 64, borderRadius: 32 },
+  camera: { position: 'absolute', right: -2, bottom: -2, width: 26, height: 26, borderRadius: 13, backgroundColor: C.blue, borderWidth: 2, borderColor: C.white, alignItems: 'center', justifyContent: 'center' },
+  preview: { backgroundColor: C.ground, borderRadius: 16, paddingVertical: 14, alignItems: 'center' },
+  fontBox: { minHeight: 56, borderRadius: 12, borderWidth: 1.5, borderColor: C.line, backgroundColor: C.white, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
+  picked: { borderColor: C.blue, backgroundColor: C.sky100 },
+  logoRow: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 12, borderRadius: 18, borderWidth: 1.5, borderColor: C.line, backgroundColor: C.white },
+  logoImg: { width: 72, height: 72, borderRadius: 18 },
+  logoName: { fontFamily: F.b6, fontSize: 16, color: C.navy, lineHeight: 23 },
+  swatch: { width: 72, height: 96, borderRadius: 16, overflow: 'hidden', borderWidth: 1, borderColor: C.line, justifyContent: 'space-between', paddingBottom: 6 },
+  swatchGlow: { position: 'absolute', width: 70, height: 70, borderRadius: 35, backgroundColor: '#F2C96B', opacity: 0.55, left: -20, bottom: -10 },
+  swatchHead: { height: 22, borderBottomLeftRadius: 8, borderBottomRightRadius: 8 },
+  swatchCard: { height: 30, marginHorizontal: 7, borderRadius: 8 },
+  swatchTab: { height: 12, marginHorizontal: 10, borderRadius: 6 },
+  swatchGlass: { backgroundColor: 'rgba(255,255,255,0.62)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.95)' },
+  radio: { width: 28, height: 28, borderRadius: 14, borderWidth: 1.5, borderColor: '#9DBDCD', alignItems: 'center', justifyContent: 'center' },
+  hint: { fontFamily: F.b4, fontSize: 13, lineHeight: 20, color: C.amberText, backgroundColor: C.amberBg, borderRadius: 12, padding: 10 },
+  status: { width: 48, height: 48, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  footer: { alignItems: 'center', gap: 2, paddingTop: 8, paddingBottom: 4 },
+  footerName: { fontFamily: F.h6, fontSize: 14, color: C.navy2 },
+});
