@@ -66,7 +66,10 @@ async function token(c: Creds): Promise<string> {
     body: JSON.stringify({ userName: c.userName, password: c.password }),
   });
   const j = (await res.json().catch(() => ({}))) as { token?: string; expireDate?: string };
-  if (!res.ok || typeof j.token !== 'string' || j.token.length < 20) throw new Error('eps token');
+  if (!res.ok || typeof j.token !== 'string' || j.token.length < 20) {
+    const m = clip((j as Record<string, unknown>).ErrorMessage ?? (j as Record<string, unknown>).message ?? (j as Record<string, unknown>).title, 160);
+    throw new Error('token http ' + res.status + (m ? ' ' + m : ''));
+  }
   const exp = j.expireDate ? Date.parse(j.expireDate) : NaN;
   cached = { token: j.token, until: Math.min(Number.isFinite(exp) ? exp - 120_000 : Infinity, Date.now() + 50 * 60_000), key };
   return j.token;
@@ -286,17 +289,19 @@ Deno.serve(async (req) => {
       headers: { 'Content-Type': 'application/json', 'x-hash': await xhash(c.hashKey, tx), Authorization: 'Bearer ' + (await token(c)) },
       body: JSON.stringify(payload),
     });
-    const j = (await res.json().catch(() => ({}))) as { TransactionId?: string; RedirectURL?: string; ErrorMessage?: string };
+    const rawText = await res.text();
+    let j = {} as { TransactionId?: string; RedirectURL?: string; ErrorMessage?: string };
+    try { j = JSON.parse(rawText); } catch { /* json নয় */ }
     const redirect = clip(j.RedirectURL, 1000).replace(/\s+/g, '');
     if (!res.ok || !/^https:\/\/([a-z0-9-]+\.)*eps\.com\.bd\//.test(redirect)) {
-      await db.from('payments').update({ status: 'failed', raw: { ErrorMessage: clip(j.ErrorMessage, 200) } }).eq('id', pay.id);
+      await db.from('payments').update({ status: 'failed', raw: { step: 'init', http: res.status, ErrorMessage: clip(j.ErrorMessage, 200), redirect: redirect ? 'bad-host' : 'none', body: clip(rawText, 600).replace(/Bearer\s+\S+/g, '') } }).eq('id', pay.id);
       return json({ error: 'eps' }, 502);
     }
     await db.from('payments').update({ status: 'pending', eps_tx: clip(j.TransactionId, 80) }).eq('id', pay.id);
     if (ref.order_id) await db.from('shop_orders').update({ pay_status: 'pending' }).eq('id', ref.order_id).neq('pay_status', 'paid');
     return json({ url: redirect, tx });
-  } catch {
-    await db.from('payments').update({ status: 'failed' }).eq('id', pay.id);
+  } catch (e) {
+    await db.from('payments').update({ status: 'failed', raw: { step: 'call', error: clip((e as Error)?.message, 200) } }).eq('id', pay.id);
     return json({ error: 'eps' }, 502);
   }
 });
