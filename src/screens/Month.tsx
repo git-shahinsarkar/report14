@@ -91,6 +91,8 @@ export default function Month({ ym: first }: { ym?: string }) {
                     <Text style={[st.cellText, status === 'full' && { color: C.white }, status === 'none' && { color: C.muted }]}>
                       {bn(parseDate(d).getDate())}
                     </Text>
+                    {/* পরে পূরণ করা দিন: নামাজের রিপোর্টের মতো বেগুনি বিন্দু */}
+                    {days[d]?.fd && (days[d].fd as string) > d ? <View style={st.lateDot} accessibilityLabel="পরে পূরণ করা" /> : null}
                   </Pressable>
                 </View>
               );
@@ -101,6 +103,10 @@ export default function Month({ ym: first }: { ym?: string }) {
             <Legend style={st.partial} text="আংশিক" />
             <Legend style={[st.none, st.today]} text="আজ" />
             <Legend style={st.none} text="বাকি" />
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <View style={[st.lateDot, { position: 'relative', top: 0, right: 0 }]} />
+              <Text style={st.legendText}>পরে পূরণ</Text>
+            </View>
           </View>
         </Card>
 
@@ -127,6 +133,12 @@ export default function Month({ ym: first }: { ym?: string }) {
               <Text style={s.muted}>এই দিনের রিপোর্ট লেখা হয়নি।</Text>
             )}
             {day ? <Text style={s.muted}>সোশ্যাল মিডিয়া: {minutesText(socialMinutes(day))}</Text> : null}
+            {day?.fd && sel && day.fd > sel ? (
+              <View style={st.lateNote}>
+                <View style={[st.lateDot, { position: 'relative', top: 0, right: 0 }]} />
+                <Text style={st.lateNoteText}>এই দিনের রিপোর্ট {longDate(day.fd)} তারিখে পূরণ করা হয়েছে</Text>
+              </View>
+            ) : null}
             <Btn kind="outline" title={day ? 'সম্পাদনা' : 'রিপোর্ট লিখুন'} onPress={() => nav.go({ name: 'daily', date: sel })} />
           </Card>
         ) : null}
@@ -152,6 +164,9 @@ function Legend({ style, text }: { style: object; text: string }) {
 }
 
 const st = StyleSheet.create({
+  lateDot: { position: 'absolute', top: 4, right: 5, width: 7, height: 7, borderRadius: 4, backgroundColor: '#8B5CF6', borderWidth: 1, borderColor: '#FFFFFF' },
+  lateNote: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10, borderRadius: 12, backgroundColor: '#F5F0FF' },
+  lateNoteText: { flex: 1, fontFamily: F.b5, fontSize: 13, color: '#5B21B6' },
   weekName: { width: `${100 / 7}%`, textAlign: 'center', fontFamily: F.b4, fontSize: 12, color: C.muted },
   cellWrap: { width: `${100 / 7}%`, padding: 2 },
   cell: { height: 44, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },

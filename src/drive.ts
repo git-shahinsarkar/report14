@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
+import { File, Paths } from 'expo-file-system';
 import * as BackgroundTask from 'expo-background-task';
 import * as TaskManager from 'expo-task-manager';
 import { DRIVE_REFRESH_KEY, DRIVE_TOKEN_KEY, supabase } from './auth';
@@ -59,7 +60,7 @@ async function renew(): Promise<string> {
     }
     if (status === 401) throw new DriveError('লগইনের মেয়াদ শেষ। আবার লগইন করুন।', 'token');
     if (status === 404) throw new DriveError('সার্ভারে "drive-token" ফাংশন বসানো হয়নি। README-র ধাপ মেনে বসান।');
-    if (status === 503) throw new DriveError('drive-token ফাংশনের Secrets-এ GOOGLE_CLIENT_ID ও GOOGLE_CLIENT_SECRET দেওয়া হয়নি।');
+    if (status === 503) throw new DriveError('সার্ভারে Google-এর চাবি বসানো হয়নি: Supabase → Edge Functions → Secrets-এ GOOGLE_CLIENT_ID ও GOOGLE_CLIENT_SECRET দিন (README → Drive ব্যাকআপ)।');
     if (status === 429) throw new DriveError('আজ অনেকবার চেষ্টা হয়েছে। কাল আবার চেষ্টা হবে।');
     throw new DriveError('Drive-এর সংযোগ নবায়ন করা যায়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।');
   }
@@ -116,13 +117,39 @@ async function findFile(): Promise<{ id: string; modifiedTime: string } | null> 
   return json.files?.[0] ?? null;
 }
 
-/** ফোনের সব রিপোর্ট, পরিকল্পনা, প্রোফাইল ও সিগনেচার Drive-এ তোলে। সময় (ms) ফেরত দেয় */
+/**
+ * ফোনে ফাইল হিসেবে থাকা ছবি (প্রোফাইলের ছবি) — ব্যাকআপের ভেতরে base64 হয়ে যায়, ফেরানোর সময় নতুন ফাইল হয়ে বসে।
+ * নতুন ফোনে পুরনো ফাইলের ঠিকানা কাজ করে না, তাই শুধু ঠিকানা রাখলে ছবি হারায়।
+ */
+async function photoOf(uri: string | undefined): Promise<string | null> {
+  if (!uri || !/^file:\/\//.test(uri) || Platform.OS === 'web') return null;
+  try {
+    const f = new File(uri);
+    if (!f.exists || (f.size ?? 0) > 1_500_000) return null;
+    return await f.base64();
+  } catch {
+    return null;
+  }
+}
+
+/** ফোনের সব তথ্য (A থেকে Z) Drive-এ তোলে। সময় (ms) ফেরত দেয় */
 export async function backupNow(): Promise<number> {
   const keys = (await AsyncStorage.getAllKeys()).filter((k) => !skip(k));
-  const pairs = await AsyncStorage.multiGet(keys);
   const data: Record<string, string> = {};
-  for (const [k, v] of pairs) if (v != null) data[k] = v;
-  const body = JSON.stringify({ v: 1, at: Date.now(), data });
+  // অনেক চাবি একসাথে পড়লে কিছু ফোনে আটকে যায় — ২০০টি করে
+  for (let i = 0; i < keys.length; i += 200) {
+    const pairs = await AsyncStorage.multiGet(keys.slice(i, i + 200));
+    for (const [k, v] of pairs) if (v != null) data[k] = v;
+  }
+  const files: Record<string, string> = {};
+  try {
+    const profile = data.profile ? (JSON.parse(data.profile) as Record<string, string>) : null;
+    const b64 = await photoOf(profile?.photo);
+    if (b64) files.profile_photo = b64;
+  } catch {
+    /* ছবি ছাড়াই */
+  }
+  const body = JSON.stringify({ v: 2, at: Date.now(), app: 'report', data, files });
 
   const existing = await findFile();
   if (existing) {
@@ -160,11 +187,36 @@ export async function restoreNow(): Promise<boolean> {
   }
   const entries = cleanBackup(json.data).filter(([k]) => !skip(k));
   if (entries.length === 0) return false;
-  await AsyncStorage.multiSet(entries);
+  // প্রোফাইলের ছবি: ব্যাকআপে থাকলে নতুন ফাইল বানিয়ে প্রোফাইলে সেই ঠিকানা বসে
+  const files = (json as { files?: Record<string, unknown> }).files ?? {};
+  const pb = typeof files.profile_photo === 'string' && /^[A-Za-z0-9+/=\s]{100,2100000}$/.test(files.profile_photo) ? files.profile_photo : null;
+  for (let i = 0; i < entries.length; i++) {
+    if (entries[i][0] !== 'profile') continue;
+    try {
+      const prof = JSON.parse(entries[i][1]) as Record<string, string>;
+      if (pb && Platform.OS !== 'web') {
+        const f = new File(Paths.document, 'profile-' + Date.now() + '.jpg');
+        f.create({ overwrite: true });
+        await f.write(pb, { encoding: 'base64' });
+        prof.photo = f.uri;
+      } else if (prof.photo && /^file:\/\//.test(prof.photo) && !new File(prof.photo).exists) {
+        delete prof.photo;
+      }
+      entries[i] = ['profile', JSON.stringify(prof)];
+    } catch {
+      /* ছবি ছাড়াই */
+    }
+  }
+  for (let i = 0; i < entries.length; i += 200) await AsyncStorage.multiSet(entries.slice(i, i + 200));
   await AsyncStorage.setItem(LAST_KEY, String(Date.now()));
+  // সার্ভার থেকে সব সিগনেচার আবার মিলিয়ে নেওয়ার চিহ্ন (লগইন থাকলে পরের মিলে সব সিগনেচার ও সিগনেচারদাতা ফেরে)
+  await AsyncStorage.setItem(RESYNC_SIGNS, '1').catch(() => {});
   await reloadOrg().catch(() => {});
   return true;
 }
+
+/** ফেরানোর পরে সার্ভার থেকে সব পুরনো সিগনেচার আবার আনার চিহ্ন */
+export const RESYNC_SIGNS = 'signs_resync';
 
 /** এই ফোন থেকে শেষ ব্যাকআপের সময় (ms); কখনো না হলে null */
 export async function lastBackup(): Promise<number | null> {

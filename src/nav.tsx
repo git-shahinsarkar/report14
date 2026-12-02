@@ -5,13 +5,14 @@ import type { Doc } from './store';
 
 /** অন্যের পাঠানো রিপোর্ট দেখার সময় ছক ও একনজরে পাতায় এই তথ্য যায় */
 export type Remote = ReportPayload & { name: string };
-export type SettingsSection = 'profile' | 'sign' | 'logo' | 'theme' | 'backup' | 'signers';
+export type SettingsSection = 'profile' | 'sign' | 'logo' | 'theme' | 'backup' | 'signers' | 'update' | 'feedback';
 
 export type Route =
   | { name: 'home' }
   | { name: 'month'; ym?: string }
   | { name: 'plan' }
   | { name: 'yearPlan' }
+  | { name: 'yearStats'; year: number }
   | { name: 'profile' }
   | { name: 'daily'; date: string }
   | { name: 'summary'; ym: string }

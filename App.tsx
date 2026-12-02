@@ -35,6 +35,7 @@ import { loadCart } from './src/shop';
 import { StoreProvider } from './src/store';
 import { C, F } from './src/theme';
 import { BlurTargetView } from 'expo-blur';
+import { applyPalette, isDark, onPalette } from './src/palette';
 import { Backdrop, Btn, Dialog, SavedProvider, TabBar, ToastProvider, useGlass } from './src/ui';
 import Daily from './src/screens/Daily';
 import Home from './src/screens/Home';
@@ -53,7 +54,8 @@ import ProductScreen from './src/screens/shop/Product';
 import { ProductList, ShopHome, ShopSearch } from './src/screens/shop/Shop';
 import { People, PersonScreen } from './src/screens/Org';
 import ProgressScreen from './src/screens/Progress';
-import { UpdatePrompt } from './src/update';
+import { pingVersion, UpdatePrompt } from './src/update';
+import { syncNamazWidget } from './src/namazWidget';
 import { Boundary, CrashInfo, crashText, takeLastCrash } from './src/crash';
 import { OrgMessagesScreen, OrgMsgScreen, OrgSendScreen } from './src/screens/OrgMessages';
 import { refreshInbox, refreshUnread } from './src/orgmsg';
@@ -71,6 +73,7 @@ import SignScreen from './src/screens/Sign';
 import Signer from './src/screens/Signer';
 import Summary from './src/screens/Summary';
 import Table from './src/screens/Table';
+import YearStats from './src/screens/YearStats';
 
 function Screen({ route, shopTab, back }: { route: Route; shopTab: boolean; back: () => void }) {
   switch (route.name) {
@@ -87,6 +90,8 @@ function Screen({ route, shopTab, back }: { route: Route; shopTab: boolean; back
       return <Daily date={route.date} />;
     case 'summary':
       return <Summary ym={route.ym} />;
+    case 'yearStats':
+      return <YearStats year={route.year} />;
     case 'table':
       return <Table ym={route.ym} remote={route.remote} />;
     case 'sheet':
@@ -198,6 +203,8 @@ function LastCrash() {
 type Phase = 'loading' | 'welcome' | 'guide' | 'login' | 'app';
 const ONBOARDED = 'onboarded';
 
+let lastStack: Route[] | null = null;
+
 function Main() {
   // পরিচয় কোড অ্যাপ খোলার সময়ই একবার তৈরি হয়ে যায়
   useIdentity();
@@ -212,7 +219,9 @@ function Main() {
   tabsRef.current = tabs;
   const [fresh, setFresh] = useState(false);
   const target = useRef<React.ComponentRef<typeof View>>(null);
-  const [stack, setStack] = useState<Route[]>([{ name: 'home' }]);
+  // থিম বদলে আবার আঁকা হলেও যে পাতায় ছিলেন সেখানেই থাকে
+  const [stack, setStack] = useState<Route[]>(() => lastStack ?? [{ name: 'home' }]);
+  lastStack = stack;
 
   // দূরের সেটিং (শপ মেনু, প্রোমো): আগে ফোনে জমা মান, তারপর সার্ভার থেকে টাটকা; অ্যাপ সামনে এলে আবার
   useEffect(() => {
@@ -225,6 +234,10 @@ function Main() {
     refreshRemote().finally(() => setFresh(true));
     refreshDonation();
     refreshUnread().catch(() => {});
+    // এই ফোনের সংস্করণ সার্ভারে (অ্যাডমিন দেখেন কে আপডেট করেছেন)
+    pingVersion().catch(() => {});
+    // নামাজের উইজেট (চালু থাকলে) — পরের জামায়াতের লেখা টাটকা
+    AsyncStorage.getItem('namaz').then((raw) => syncNamazWidget(raw ? JSON.parse(raw) : undefined)).catch(() => {});
   });
 
   // পুশ নোটিফিকেশন: টোকেন জমা, আর নোটিফিকেশনে চাপলে নির্দিষ্ট পাতায় যাওয়া (অ্যাপ বন্ধ থেকে খুললেও)
@@ -286,7 +299,7 @@ function Main() {
   const onTab = stack.length === 1 && tabs.includes(top.name);
   return (
     <NavCtx.Provider value={nav}>
-      <StatusBar style={glass ? 'dark' : 'light'} />
+      <StatusBar style={glass && !isDark() ? 'dark' : 'light'} />
       {/* মেনুর কাচ এই অংশটিকেই ঝাপসা করে দেখায় */}
       <BlurTargetView ref={target} style={{ flex: 1, backgroundColor: C.ground }}>
         {glass ? <Backdrop /> : null}
@@ -336,6 +349,13 @@ export default function App() {
 
   useEffect(() => {
     (async () => {
+      // ডার্ক মোড বেছে রাখা থাকলে প্রথম পর্দা আঁকার আগেই রং বদলে নেয়
+      try {
+        const th = JSON.parse((await AsyncStorage.getItem('theme')) ?? '{}');
+        if (th?.id === 'dark') applyPalette(true, false);
+      } catch {
+        /* আগের মতো হালকা রং */
+      }
       const onboarded = (await AsyncStorage.getItem(ONBOARDED)) === '1';
       if (!onboarded) {
         setFirstRun(true);
@@ -360,13 +380,16 @@ export default function App() {
   }, []);
 
   const ready = fontsLoaded && phase !== 'loading';
+  // থিম বদলালে (ডার্ক ↔ হালকা) পুরো গাছ নতুন রঙে আবার আঁকা হয়
+  const [paint, setPaint] = useState(0);
+  useEffect(() => onPalette(() => setPaint((n) => n + 1)), []);
   const [splash, setSplash] = useState(true);
   const splashDone = useCallback(() => setSplash(false), []);
 
   return (
     <View style={{ flex: 1, backgroundColor: SPLASH_BG }}>
       {ready ? (
-    <Boundary where="app" full>
+    <Boundary key={paint} where="app" full>
     <SafeAreaProvider>
       <LockProvider>
       <StoreProvider>

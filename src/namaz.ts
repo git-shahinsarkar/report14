@@ -62,7 +62,8 @@ export function waqtRange(doc: Doc, i: number): [number, number] {
  * সময় চালু না থাকলে বা "সময়ের হিসাব ছাড়া" চালু থাকলে কখনো নয়। আগের দিনের রিপোর্ট পরে লিখলে সময় মেলানো যায় না, তাই সেটিও বাইরে ধরা হয়।
  */
 export function outsideTime(doc: Doc, i: number, date: string, today: string, now: Date): boolean {
-  if (doc.on !== '1' || doc.free === '1') return false;
+  // "সময়ের হিসাব ছাড়া" অপশন আর নেই; পুরনো সেটিংয়ে থাকলেও গণ্য হয় না
+  if (doc.on !== '1') return false;
   const start = readTime(doc, 's' + i, i);
   const end = readTime(doc, 'e' + i, i);
   if (start == null || end == null) return false;

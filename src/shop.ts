@@ -26,6 +26,8 @@ export type Product = {
   sold: number;
   /** ভেরিয়েশনের ধরন, যেমন [{ name: 'রং', values: ['লাল', 'নীল'] }, { name: 'সাইজ', values: ['M', 'L'] }] */
   options: ProductOption[];
+  /** ডিজিটাল পণ্য (ই-বুক, কোর্স, ফাইল): ডেলিভারি নেই, পেমেন্টের পর অর্ডারের পাতায় ডাউনলোড লিংক */
+  digital: boolean;
 };
 export type ProductOption = { name: string; values: string[] };
 /** একটি ভেরিয়েশন: combo = প্রতিটি ধরনের বাছাই করা মান, options-এর ক্রমে */
@@ -119,11 +121,12 @@ function cleanProduct(raw: unknown): Product | null {
     compare: compare > price ? compare : null,
     images: (Array.isArray(r.images) ? r.images : []).map(safeUrl).filter(Boolean).slice(0, 8),
     categoryId: UUID.test(text(r.category_id, 40)) ? text(r.category_id, 40) : null,
-    stock: Math.max(0, Math.floor(money(r.stock))),
+    stock: r.kind === 'digital' ? 999 : Math.max(0, Math.floor(money(r.stock))),
     featured: r.featured === true,
     tags: (Array.isArray(r.tags) ? r.tags : []).map((t) => text(t, 40)).filter(Boolean).slice(0, 20),
     sold: Math.floor(money(r.sold)),
     options: cleanOptions(r.options),
+    digital: r.kind === 'digital',
   };
 }
 function cleanOptions(raw: unknown): ProductOption[] {
@@ -310,7 +313,7 @@ export async function suggestions(opts: { exclude?: string[]; cat?: string | nul
 
 // ---------- কার্ট (ফোনে থাকে) ----------
 /** কার্টের একটি সারি; একই পণ্যের আলাদা ভেরিয়েশন আলাদা সারি (key = id:variant) */
-export type CartLine = { key: string; id: string; variant: string; label: string; qty: number; title: string; price: number; image: string };
+export type CartLine = { key: string; id: string; variant: string; label: string; qty: number; title: string; price: number; image: string; digital?: boolean };
 const CART_KEY = 'shop_cart';
 const lineKey = (id: string, variant?: string) => id + (variant ? ':' + variant : '');
 let cart: CartLine[] = [];
@@ -359,8 +362,8 @@ export function addToCart(p: Product, qty = 1, v?: Variant | null) {
   const price = v ? v.price : p.price;
   const image = (v?.image || p.images[0]) ?? '';
   const max = Math.min(20, Math.max(stock, 1));
-  if (has) setCart(cart.map((l) => (l.key === key ? { ...l, qty: Math.min(max, l.qty + qty), price, title: p.title, image } : l)));
-  else setCart([...cart, { key, id: p.id, variant: v?.id ?? '', label: v ? comboLabel(p, v) : '', qty: Math.min(max, qty), title: p.title, price, image }]);
+  if (has) setCart(cart.map((l) => (l.key === key ? { ...l, qty: p.digital ? 1 : Math.min(max, l.qty + qty), price, title: p.title, image, digital: p.digital } : l)));
+  else setCart([...cart, { key, id: p.id, variant: v?.id ?? '', label: v ? comboLabel(p, v) : '', qty: p.digital ? 1 : Math.min(max, qty), title: p.title, price, image, digital: p.digital }]);
 }
 export function setQty(key: string, qty: number) {
   if (qty <= 0) setCart(cart.filter((l) => l.key !== key));
@@ -406,6 +409,17 @@ export async function addRecent(q: string) {
 export const clearRecent = () => AsyncStorage.removeItem(RECENT_KEY);
 
 // ---------- অর্ডার ----------
+/** ডিজিটাল পণ্যের ডাউনলোড লিংক — পেমেন্ট হলে (বা অ্যাডমিন "ডেলিভারি হয়েছে" করলে) তবেই সার্ভার দেয় */
+export type Download = { title: string; url: string; note: string };
+export async function myDownloads(code: string): Promise<Download[]> {
+  if (!ORDER_CODE.test(code)) return [];
+  const { data, error } = await client().rpc('shop_my_digital', { p_code: code });
+  if (error || !Array.isArray(data)) return [];
+  return data
+    .map((d: Record<string, unknown>) => ({ title: text(d.title, 160), url: safeUrl(d.url), note: text(d.note, 300) }))
+    .filter((d) => d.url);
+}
+
 export async function placeOrder(lines: CartLine[], ship: Ship, note: string, payment: PayMethod = 'cod'): Promise<string> {
   // শুধু পণ্যের id, ভেরিয়েশন ও পরিমাণ যায়; দাম, স্টক ও ডেলিভারি চার্জ সার্ভার নিজে বসায়
   const items = lines.map((l) => (l.variant ? { id: l.id, variant: l.variant, qty: l.qty } : { id: l.id, qty: l.qty }));

@@ -234,9 +234,10 @@ export async function deleteReport(id: string): Promise<void> {
  * আর সিগনেচার বাকি আছে এমন পাওয়া রিপোর্টের সংখ্যা হালনাগাদ করে।
  * done() ডাকলে সার্ভারে "পৌঁছে গেছে" চিহ্ন পড়ে — ফোনে সংরক্ষণের পরেই ডাকুন।
  */
-export async function pullSigned(myCode: string): Promise<{ list: SignResponse[]; done: () => Promise<void> }> {
+export async function pullSigned(myCode: string, all = false): Promise<{ list: SignResponse[]; done: () => Promise<void> }> {
   const { sent } = await listReports();
-  const fresh = sent.filter((r) => r.signed_at && !r.delivered && r.sign_text && r.sign_date && CODE.test(r.signer_info?.code ?? ''));
+  // all = true: আগে পৌঁছে যাওয়াগুলোও (ব্যাকআপ ফেরানোর পরে বা নতুন ফোনে সব সিগনেচার ও সিগনেচারদাতা আবার পেতে)
+  const fresh = sent.filter((r) => r.signed_at && (all || !r.delivered) && r.sign_text && r.sign_date && CODE.test(r.signer_info?.code ?? ''));
   const list: SignResponse[] = fresh.map((r) => ({
     t: 'sg',
     to: myCode,
@@ -252,7 +253,8 @@ export async function pullSigned(myCode: string): Promise<{ list: SignResponse[]
   return {
     list,
     done: async () => {
-      if (fresh.length > 0) await client().rpc('mark_delivered', { p_ids: fresh.map((r) => r.id) });
+      const ids = fresh.filter((r) => !r.delivered).map((r) => r.id);
+      if (ids.length > 0) await client().rpc('mark_delivered', { p_ids: ids });
     },
   };
 }

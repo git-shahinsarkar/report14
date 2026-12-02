@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { authConfigured, googleLogin } from '../auth';
+import { authConfigured, currentUser, googleLogin } from '../auth';
+import { unitType, useOrg } from '../org';
 import { bn, dateKey, longDate, monthTitle } from '../bn';
 import { bump, deleteReport, findByCode, getReport, levelName, Linked, listReports, loggedIn, myPeople, Person, pushProfile, ReportPayload, ReportRow, sendReport, signReport, useVersion } from '../cloud';
 import { Icon, IconName } from '../icons';
@@ -11,6 +12,7 @@ import { useNav } from '../nav';
 import { SignKind, useMySign } from '../sign';
 import { extraKey, PROFILE_KEY, useDoc, useMonth, useStore } from '../store';
 import { C, F } from '../theme';
+import { UpdateCard } from '../update';
 import { Btn, Card, Dialog, Group, Header, HeaderBtn, Notice, Rise, Row, s, SignText, useSaved } from '../ui';
 
 const kindName = (k: SignKind) => (k === 'table' ? 'মাসিক রিপোর্টের ছক' : 'একনজরে মাসিক রিপোর্ট');
@@ -56,6 +58,59 @@ function Loading() {
   );
 }
 
+/**
+ * সাংগঠনিক কাঠামো থেকে প্রাপক বাছাই: কাঠামোর যাঁরা অ্যাপে যুক্ত (কোড দিয়ে অ্যাকাউন্ট মিলিয়েছেন) তাঁদের ইউনিট ধরে দেখায়,
+ * খোঁজা যায়; বাছলে সরাসরি তাঁকে রিপোর্ট যায়।
+ */
+function OrgPicker({ visible, onClose, onPick, onOpenOrg }: { visible: boolean; onClose: () => void; onPick: (p: Person) => void; onOpenOrg: () => void }) {
+  const { org } = useOrg();
+  const [q, setQ] = useState('');
+  const [me, setMe] = useState('');
+  useEffect(() => {
+    if (visible) currentUser().then((u) => setMe(u?.id ?? '')).catch(() => {});
+  }, [visible]);
+  const t = q.trim().toLowerCase();
+  const people = org.people.filter((p) => p.userId && p.userId !== me && (!t || (p.name + ' ' + p.post + ' ' + p.code).toLowerCase().includes(t)));
+  const units = org.units.filter((u) => people.some((p) => p.unitId === u.id));
+  const total = org.people.filter((p) => p.userId && p.userId !== me).length;
+  return (
+    <Dialog visible={visible} onClose={onClose} title="কাঠামো থেকে বেছে নিন">
+      {total === 0 ? (
+        <View style={{ gap: 12 }}>
+          <Text style={st.text}>আপনার কাঠামোয় এখনো কেউ অ্যাপে যুক্ত হননি। কাঠামো খুলে দায়িত্বশীল বা জনশক্তিকে অস্থায়ী কোড দিন — তিনি কোড দিয়ে যুক্ত হলে এখান থেকেই রিপোর্ট পাঠানো যাবে।</Text>
+          <Btn title="সাংগঠনিক কাঠামো খুলুন" icon="tree" onPress={onOpenOrg} />
+        </View>
+      ) : (
+        <View style={{ gap: 12 }}>
+          <TextInput value={q} onChangeText={setQ} placeholder="নাম, পদ বা কোড দিয়ে খুঁজুন" placeholderTextColor={C.faint} accessibilityLabel="খুঁজুন" style={s.input} />
+          {units.length === 0 ? <Text style={s.muted}>কাউকে পাওয়া যায়নি।</Text> : null}
+          {units.map((u) => (
+            <View key={u.id} style={{ gap: 6 }}>
+              <Text style={st.unitHead}>{u.name} · {unitType(u)}</Text>
+              {people.filter((p) => p.unitId === u.id).map((p) => (
+                <Pressable
+                  key={p.id}
+                  onPress={() => onPick({ id: p.userId, code: p.code, name: p.name, duty: p.post, branch: u.name, rank: p.rank })}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [st.pickRow, pressed && { backgroundColor: C.sky100 }]}
+                >
+                  <View style={st.pickAvatar}><Text style={st.pickInit}>{initialsOf(p.name || '?')}</Text></View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={st.name} numberOfLines={1}>{p.name || 'নাম নেই'}</Text>
+                    <Text style={s.muted} numberOfLines={1}>{[p.post || (p.kind === 'member' ? 'জনশক্তি' : ''), p.rank].filter(Boolean).join(' · ')}</Text>
+                  </View>
+                  <Icon name="send" size={16} width={2} color={C.blue} />
+                </Pressable>
+              ))}
+            </View>
+          ))}
+          <Btn kind="outline" title="পুরো কাঠামো দেখুন" icon="tree" onPress={onOpenOrg} />
+        </View>
+      )}
+    </Dialog>
+  );
+}
+
 /** নিজের রিপোর্ট দায়িত্বশীল বা অন্য কাউকে পাঠানো */
 export function Send({ k, ym }: { k: SignKind; ym: string }) {
   const nav = useNav();
@@ -81,6 +136,8 @@ export function Send({ k, ym }: { k: SignKind; ym: string }) {
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
+  const [orgPick, setOrgPick] = useState(false);
+  const [orgChosen, setOrgChosen] = useState(false);
 
   useEffect(() => {
     if (login.ok) myPeople().then((list) => setLeaders(list.filter((x) => x.role === 'leader'))).catch((e) => { setLeaders([]); setNote(e.message); });
@@ -91,7 +148,7 @@ export function Send({ k, ym }: { k: SignKind; ym: string }) {
     setBusy(true);
     try {
       const found = await findByCode(code);
-      if (found) setPicked(found);
+      if (found) { setPicked(found); setOrgChosen(false); }
       else setNote('এই কোডে কাউকে পাওয়া যায়নি। কোডটি মিলিয়ে দেখুন।');
     } catch (e) {
       setNote(e instanceof Error ? e.message : '');
@@ -124,7 +181,7 @@ export function Send({ k, ym }: { k: SignKind; ym: string }) {
       icon="user"
       title={p.name || 'নাম নেই'}
       sub={sub || p.code}
-      onPress={() => setPicked(p)}
+      onPress={() => { setPicked(p); setOrgChosen(false); }}
       last={last}
       right={<View style={[st.radio, picked?.id === p.id && st.radioOn]}>{picked?.id === p.id ? <Icon name="check" size={15} color={C.white} width={3} /> : null}</View>}
     />
@@ -137,6 +194,7 @@ export function Send({ k, ym }: { k: SignKind; ym: string }) {
       <Header title="রিপোর্ট পাঠান" subtitle={kindName(k) + ' · ' + monthTitle(ym)} onBack={nav.back} />
       <Rise>
         <ScrollView contentContainerStyle={[s.body, { paddingBottom: Math.max(insets.bottom, 16) + 8 }]} keyboardShouldPersistTaps="handled">
+          <UpdateCard />
           {login.ok === null ? <Loading /> : !login.ok ? <NeedLogin onDone={login.recheck} /> : (
             <>
               {leaders === null ? <Loading /> : leaders.length > 0 ? (
@@ -145,10 +203,28 @@ export function Send({ k, ym }: { k: SignKind; ym: string }) {
                 </Group>
               ) : (
                 <Card>
-                  <Text style={st.text}>এখনো কোনো দায়িত্বশীল যুক্ত নেই। নিচে তাঁর পরিচয় কোড লিখে পাঠাতে পারেন, অথবা কাঠামো থেকে তাঁর অস্থায়ী কোড দিয়ে যুক্ত হোন।</Text>
-                  <Btn kind="outline" title="সাংগঠনিক কাঠামো খুলুন" onPress={() => nav.go({ name: 'org' })} />
+                  <Text style={st.text}>এখনো কোনো দায়িত্বশীল যুক্ত নেই। সাংগঠনিক কাঠামো থেকে যে কাউকে বেছে নিন, অথবা নিচে তাঁর পরিচয় কোড লিখুন।</Text>
                 </Card>
               )}
+
+              <Pressable onPress={() => setOrgPick(true)} accessibilityRole="button" style={({ pressed }) => [st.orgPickBtn, pressed && { opacity: 0.9 }]}>
+                <View style={st.orgPickIcon}><Icon name="tree" size={20} width={2} color="#FFFFFF" /></View>
+                <View style={{ flex: 1 }}>
+                  <Text style={st.orgPickTitle}>সাংগঠনিক কাঠামো খুলুন</Text>
+                  <Text style={st.orgPickSub}>কাঠামোর যে কাউকে বেছে পাঠান</Text>
+                </View>
+                <Icon name="right" size={18} width={2.2} color={C.blue} />
+              </Pressable>
+              {picked && orgChosen ? (
+                <View style={st.found}>
+                  <Icon name="check" size={18} width={2.6} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={st.name}>{picked.name || 'নাম নেই'}</Text>
+                    <Text style={s.muted}>{about(picked) || picked.code}</Text>
+                  </View>
+                </View>
+              ) : null}
+              <OrgPicker visible={orgPick} onClose={() => setOrgPick(false)} onPick={(p) => { setPicked(p); setOrgChosen(true); setOrgPick(false); }} onOpenOrg={() => { setOrgPick(false); nav.go({ name: 'org' }); }} />
 
               {others.length > 0 ? (
                 <Group title="আগে যাঁদের পাঠিয়েছেন">
@@ -164,7 +240,7 @@ export function Send({ k, ym }: { k: SignKind; ym: string }) {
                     <Text style={st.findText}>খুঁজুন</Text>
                   </Pressable>
                 </View>
-                {picked && !leaderIds.has(picked.id) && !others.some((o) => o.id === picked.id) ? (
+                {picked && !orgChosen && !leaderIds.has(picked.id) && !others.some((o) => o.id === picked.id) ? (
                   <View style={st.found}>
                     <Icon name="check" size={18} width={2.6} />
                     <View style={{ flex: 1 }}>
@@ -188,7 +264,9 @@ export function Send({ k, ym }: { k: SignKind; ym: string }) {
 
 type InboxTab = 'all' | 'reports' | 'msgs';
 type FeedItem = { type: 'report'; at: string; r: ReportRow } | { type: 'msg'; at: string; m: InboxMsg };
-const initialsOf = (n: string) => n.trim().split(/\s+/).slice(0, 2).map((w) => w[0] ?? '').join('') || '?';
+function initialsOf(n: string): string {
+  return n.trim().split(/\s+/).slice(0, 2).map((w) => w[0] ?? '').join('') || '?';
+}
 
 /**
  * এক ইনবক্স: আমাকে পাঠানো রিপোর্ট (সিগনেচারের জন্য) আর সাংগঠনিক কাঠামো থেকে আসা বার্তা।
@@ -530,6 +608,14 @@ export function Review({ id }: { id: string }) {
 }
 
 const st = StyleSheet.create({
+  orgPickBtn: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 18, backgroundColor: C.white, borderWidth: 1.5, borderColor: C.infoLine },
+  orgPickIcon: { width: 44, height: 44, borderRadius: 14, backgroundColor: '#7C3AED', alignItems: 'center', justifyContent: 'center' },
+  orgPickTitle: { fontFamily: F.h6, fontSize: 15.5, color: C.navy },
+  orgPickSub: { fontFamily: F.b4, fontSize: 13, color: C.muted },
+  unitHead: { fontFamily: F.b6, fontSize: 13, color: C.blue, marginTop: 4 },
+  pickRow: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderRadius: 14, backgroundColor: C.ground },
+  pickAvatar: { width: 38, height: 38, borderRadius: 19, backgroundColor: C.sky100, alignItems: 'center', justifyContent: 'center' },
+  pickInit: { fontFamily: F.h6, fontSize: 14, color: C.blue },
   text: { fontFamily: F.b4, fontSize: 15, lineHeight: 24, color: C.navy },
   name: { fontFamily: F.b6, fontSize: 15, color: C.navy, lineHeight: 22 },
   big: { fontFamily: F.h6, fontSize: 20, color: C.navy, lineHeight: 28 },

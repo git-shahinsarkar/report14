@@ -29,7 +29,7 @@ const TX = /^[0-9]{12,20}$/;
 const CODE = /^HS[0-9A-F]{8}$/;
 const clip = (v: unknown, n: number) => (typeof v === 'string' ? v : v == null ? '' : String(v)).slice(0, n);
 
-type Creds = { base: string; merchantId: string; storeId: string; userName: string; password: string; hashKey: string; mode: 'live' | 'sandbox' };
+type Creds = { base: string; merchantId: string; storeId: string; userName: string; password: string; hashKey: string; mode: 'live' | 'sandbox'; returnBase: string };
 async function creds(): Promise<Creds | null> {
   const { data } = await db.from('integration_secrets').select('value').eq('name', 'eps').maybeSingle();
   const v = (data?.value ?? {}) as Record<string, unknown>;
@@ -43,8 +43,22 @@ async function creds(): Promise<Creds | null> {
     password: clip(v[p + 'password'], 200),
     hashKey: clip(v[p + 'hash_key'], 500),
     mode,
+    // EPS শুধু নিবন্ধিত ডোমেইনের ফেরত-ঠিকানা মানে; দিলে সেই ডোমেইন হয়ে এখানে ফেরে (যেমন https://shahinsarkar.com/pay/eps)
+    returnBase: /^https:\/\/[a-z0-9.-]+(:\d+)?(\/[A-Za-z0-9._~\/-]*)?$/.test(clip(v.return_base, 200)) ? clip(v.return_base, 200).replace(/\/+$/, '') : '',
   } as Creds;
   return c.merchantId && c.storeId && c.userName && c.password && c.hashKey ? c : null;
+}
+
+/** EPS কখনো PascalCase (RedirectURL), কখনো camelCase (redirectURL) নামে ফেরত দেয় — বড়/ছোট হাতের অক্ষর না মেনে খোঁজে */
+function pick(j: unknown, ...names: string[]): unknown {
+  if (!j || typeof j !== 'object') return undefined;
+  const o = j as Record<string, unknown>;
+  for (const n of names) {
+    if (n in o) return o[n];
+    const k = Object.keys(o).find((x) => x.toLowerCase() === n.toLowerCase());
+    if (k) return o[k];
+  }
+  return undefined;
 }
 
 /** EPS-এর নিয়মে x-hash: HMAC-SHA512(চাবি = হ্যাশ কী-এর UTF-8, বার্তা = মান) → base64 */
@@ -65,14 +79,16 @@ async function token(c: Creds): Promise<string> {
     headers: { 'Content-Type': 'application/json', 'x-hash': await xhash(c.hashKey, c.userName) },
     body: JSON.stringify({ userName: c.userName, password: c.password }),
   });
-  const j = (await res.json().catch(() => ({}))) as { token?: string; expireDate?: string };
-  if (!res.ok || typeof j.token !== 'string' || j.token.length < 20) {
-    const m = clip((j as Record<string, unknown>).ErrorMessage ?? (j as Record<string, unknown>).message ?? (j as Record<string, unknown>).title, 160);
+  const j = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  const tk = pick(j, 'token', 'Token');
+  if (!res.ok || typeof tk !== 'string' || tk.length < 20) {
+    const m = clip(pick(j, 'ErrorMessage', 'message', 'title'), 160);
     throw new Error('token http ' + res.status + (m ? ' ' + m : ''));
   }
-  const exp = j.expireDate ? Date.parse(j.expireDate) : NaN;
-  cached = { token: j.token, until: Math.min(Number.isFinite(exp) ? exp - 120_000 : Infinity, Date.now() + 50 * 60_000), key };
-  return j.token;
+  const ed = clip(pick(j, 'expireDate', 'ExpireDate'), 40);
+  const exp = ed ? Date.parse(ed) : NaN;
+  cached = { token: tk, until: Math.min(Number.isFinite(exp) ? exp - 120_000 : Infinity, Date.now() + 50 * 60_000), key };
+  return tk;
 }
 
 function newTx(): string {
@@ -99,14 +115,14 @@ async function settle(p: Pay): Promise<{ status: string; amount: number; method:
   } catch {
     return { status: 'pending', amount: Number(p.amount), method: '' };
   }
-  const raw = clip(r.Status ?? r.status, 40).toLowerCase();
-  const paidAmount = Number(r.TotalAmount ?? r.totalAmount);
+  const raw = clip(pick(r, 'Status'), 40).toLowerCase();
+  const paidAmount = Number(pick(r, 'TotalAmount'));
   let status = raw.includes('success') ? 'paid' : raw.includes('cancel') ? 'cancelled' : raw.includes('fail') || raw.includes('declin') ? 'failed' : 'pending';
   // অঙ্ক না মিললে কখনো "পরিশোধিত" নয়
   if (status === 'paid' && !(Number.isFinite(paidAmount) && Math.abs(paidAmount - Number(p.amount)) < 0.01)) status = 'failed';
-  const method = clip(r.FinancialEntity ?? r.financialEntity, 60);
-  const keep = Object.fromEntries(['Status', 'TotalAmount', 'TransactionDate', 'FinancialEntity', 'EpsTransactionId', 'ErrorCode', 'ErrorMessage'].map((k) => [k, clip(r[k], 200)]));
-  await db.from('payments').update({ status, method: method || null, eps_tx: clip(r.EpsTransactionId, 80) || undefined, raw: keep, updated_at: new Date().toISOString() }).eq('id', p.id).neq('status', 'paid');
+  const method = clip(pick(r, 'FinancialEntity'), 60);
+  const keep = Object.fromEntries(['Status', 'TotalAmount', 'TransactionDate', 'FinancialEntity', 'EpsTransactionId', 'ErrorCode', 'ErrorMessage'].map((k) => [k, clip(pick(r, k), 200)]));
+  await db.from('payments').update({ status, method: method || null, eps_tx: clip(pick(r, 'EpsTransactionId'), 80) || undefined, raw: keep, updated_at: new Date().toISOString() }).eq('id', p.id).neq('status', 'paid');
   if (p.kind === 'order' && p.order_id) {
     if (status === 'paid') await db.from('shop_orders').update({ pay_status: 'paid', paid_amount: Number(p.amount), paid_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq('id', p.order_id);
     else if (status !== 'pending') await db.from('shop_orders').update({ pay_status: status }).eq('id', p.order_id).neq('pay_status', 'paid');
@@ -244,7 +260,7 @@ Deno.serve(async (req) => {
   const { data: pay, error: perr } = await db.from('payments').insert({ tx, kind: body.kind, user_id: who.id, amount, mode: c.mode, ...ref }).select('id').single();
   if (perr || !pay) return json({ error: 'server' }, 500);
 
-  const back = (r: string) => `${SUPABASE_URL}/functions/v1/eps?r=${r}&tx=${tx}`;
+  const back = (r: string) => `${c.returnBase || SUPABASE_URL + '/functions/v1/eps'}?r=${r}&tx=${tx}`;
   const payload = {
     merchantId: c.merchantId,
     storeId: c.storeId,
@@ -290,14 +306,15 @@ Deno.serve(async (req) => {
       body: JSON.stringify(payload),
     });
     const rawText = await res.text();
-    let j = {} as { TransactionId?: string; RedirectURL?: string; ErrorMessage?: string };
+    let j: unknown = {};
     try { j = JSON.parse(rawText); } catch { /* json নয় */ }
-    const redirect = clip(j.RedirectURL, 1000).replace(/\s+/g, '');
+    const redirect = clip(pick(j, 'RedirectURL', 'redirectUrl', 'redirect_url', 'paymentUrl'), 1000).replace(/\s+/g, '');
+    const errMsg = clip(pick(j, 'ErrorMessage', 'errorMessage', 'message'), 200);
     if (!res.ok || !/^https:\/\/([a-z0-9-]+\.)*eps\.com\.bd\//.test(redirect)) {
-      await db.from('payments').update({ status: 'failed', raw: { step: 'init', http: res.status, ErrorMessage: clip(j.ErrorMessage, 200), redirect: redirect ? 'bad-host' : 'none', body: clip(rawText, 600).replace(/Bearer\s+\S+/g, '') } }).eq('id', pay.id);
-      return json({ error: 'eps' }, 502);
+      await db.from('payments').update({ status: 'failed', raw: { step: 'init', http: res.status, ErrorMessage: errMsg, redirect: redirect ? 'bad-host: ' + clip(redirect, 80) : 'none', body: clip(rawText, 600).replace(/Bearer\s+\S+/g, '') } }).eq('id', pay.id);
+      return json({ error: 'eps', why: errMsg }, 502);
     }
-    await db.from('payments').update({ status: 'pending', eps_tx: clip(j.TransactionId, 80) }).eq('id', pay.id);
+    await db.from('payments').update({ status: 'pending', eps_tx: clip(pick(j, 'TransactionId', 'transactionId'), 80) }).eq('id', pay.id);
     if (ref.order_id) await db.from('shop_orders').update({ pay_status: 'pending' }).eq('id', ref.order_id).neq('pay_status', 'paid');
     return json({ url: redirect, tx });
   } catch (e) {

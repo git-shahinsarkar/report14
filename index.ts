@@ -1,4 +1,6 @@
 import './src/crash-init';
+// ডার্ক মোডের জন্য স্টাইল মনে রাখার মোড়ক — বাকি সব স্টাইল তৈরির আগে বসতে হয়
+import './src/palette';
 import { Platform } from 'react-native';
 import { registerRootComponent } from 'expo';
 import * as BackgroundTask from 'expo-background-task';

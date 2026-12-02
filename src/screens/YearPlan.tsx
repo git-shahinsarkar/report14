@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { bn } from '../bn';
 import { YEAR_SECTIONS } from '../forms';
 import { useNav } from '../nav';
 import { Doc, useDoc, useStore, yearKey } from '../store';
 import { C, F } from '../theme';
-import { Accordion, Btn, FieldGrid, Header, Rise, s, Switcher, useSaved } from '../ui';
+import { Accordion, Btn, FieldGrid, Header, HeaderBtn, Rise, s, Switcher, useSaved } from '../ui';
+import { Icon } from '../icons';
 
 /** বার্ষিক পরিকল্পনা: সাল বদলে আগের বা পরের বছরের পরিকল্পনাও লেখা যায় */
 export default function YearPlan() {
@@ -14,12 +15,20 @@ export default function YearPlan() {
   const [year, setYear] = useState(new Date().getFullYear());
   return (
     <View style={s.screen}>
-      <Header title="বার্ষিক পরিকল্পনা" onBack={nav.back}>
+      <Header title="বার্ষিক পরিকল্পনা" onBack={nav.back} right={<StatsBtn year={year} />}>
         <Switcher label={'সাল ' + bn(year)} onPrev={() => setYear(year - 1)} onNext={() => setYear(year + 1)} />
       </Header>
       <YearForm key={year} year={year} />
     </View>
   );
+}
+
+/** পরিকল্পনা সংরক্ষিত থাকলে ওপরে বিশ্লেষণের আইকন */
+function StatsBtn({ year }: { year: number }) {
+  const nav = useNav();
+  const stored = useDoc(yearKey(year));
+  const saved = !!stored && Object.values(stored).some((v) => (v ?? '').trim() !== '');
+  return saved ? <HeaderBtn icon="trend" label="পরিকল্পনা বনাম অর্জন বিশ্লেষণ" onPress={() => nav.go({ name: 'yearStats', year })} /> : null;
 }
 
 function YearForm({ year }: { year: number }) {
@@ -71,12 +80,24 @@ function YearForm({ year }: { year: number }) {
             nav.back();
           }}
         />
+        <Pressable onPress={() => nav.go({ name: 'yearStats', year })} accessibilityRole="button" style={({ pressed }) => [st.statsBtn, pressed && { opacity: 0.9 }]}>
+          <View style={st.statsIcon}><Icon name="trend" size={22} width={2.2} color="#FFFFFF" /></View>
+          <View style={{ flex: 1 }}>
+            <Text style={st.statsTitle}>বার্ষিক পরিকল্পনা বনাম অর্জন</Text>
+            <Text style={st.statsSub}>প্রতিটি লক্ষ্যের বিশ্লেষণ, পরিসংখ্যান ও শেয়ার</Text>
+          </View>
+          <Icon name="right" size={18} width={2.2} color="#B9DDEE" />
+        </Pressable>
       </ScrollView>
     </Rise>
   );
 }
 
 const st = StyleSheet.create({
+  statsBtn: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderRadius: 20, backgroundColor: '#0C2536' },
+  statsIcon: { width: 46, height: 46, borderRadius: 15, backgroundColor: '#00B5F1', alignItems: 'center', justifyContent: 'center' },
+  statsTitle: { fontFamily: F.h6, fontSize: 16, color: '#FEFEFE' },
+  statsSub: { fontFamily: F.b4, fontSize: 13, color: '#B9DDEE' },
   meter: { backgroundColor: C.white, borderRadius: 18, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 12 },
   meterTitle: { fontFamily: F.b6, fontSize: 14, color: C.navy, lineHeight: 20, marginBottom: 8 },
   track: { height: 8, borderRadius: 4, backgroundColor: C.sky100, overflow: 'hidden' },

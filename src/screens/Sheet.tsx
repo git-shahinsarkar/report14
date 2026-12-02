@@ -1,15 +1,15 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
-import { bn, dateKey, daysInMonth, monthTitle, num } from '../bn';
+import { addMonths, bn, dateKey, daysInMonth, monthTitle, num } from '../bn';
 import { summarize, summarySections, SummarySection } from '../calc';
 import { CONTACT_FIELDS, PLAN_SECTIONS } from '../forms';
 import { Icon } from '../icons';
 import { Remote, useNav } from '../nav';
 import { Doc, extraKey, planKey, PROFILE_KEY, useDoc, useMonth } from '../store';
 import { C, F } from '../theme';
-import { Header, HeaderBtn, Rise, s } from '../ui';
+import { Header, HeaderBtn, Rise, s, Switcher } from '../ui';
 import { AdviceBox } from './Summary';
 
 /**
@@ -91,7 +91,9 @@ function Bar({ ratio, color }: { ratio: number; color: string }) {
   );
 }
 
-export default function Sheet({ ym, remote }: { ym: string; remote?: Remote }) {
+export default function Sheet({ ym: first, remote }: { ym: string; remote?: Remote }) {
+  const thisYm = dateKey(new Date()).slice(0, 7);
+  const [ym, setYm] = useState(first);
   const nav = useNav();
   const insets = useSafeAreaInsets();
   const localDays = useMonth(ym);
@@ -128,7 +130,7 @@ export default function Sheet({ ym, remote }: { ym: string; remote?: Remote }) {
     <View style={s.screen}>
       <Header
         title="একনজরে মাসিক রিপোর্ট"
-        subtitle={monthTitle(ym) + ' · বইয়ের ছকে'}
+        subtitle={(remote ? monthTitle(ym) + ' · ' : '') + 'বইয়ের ছকে'}
         onBack={nav.back}
         right={
           remote ? undefined : (
@@ -138,7 +140,11 @@ export default function Sheet({ ym, remote }: { ym: string; remote?: Remote }) {
             </View>
           )
         }
-      />
+      >
+        {remote ? null : (
+          <Switcher label={monthTitle(ym)} onPrev={() => setYm(addMonths(ym, -1))} onNext={() => setYm(addMonths(ym, 1))} nextDisabled={ym >= thisYm} pick={{ ym, maxYm: thisYm, onPick: setYm }} />
+        )}
+      </Header>
       <Rise>
         <ScrollView contentContainerStyle={{ padding: 12, gap: 12, paddingBottom: Math.max(insets.bottom, 16) + 16 }}>
           {/* প্রচ্ছদ */}

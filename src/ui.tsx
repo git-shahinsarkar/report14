@@ -12,6 +12,7 @@ import { useNav } from './nav';
 import { useRemote } from './remote';
 import { Doc, useDoc, useMonth, useStore } from './store';
 import { C, F, R, SH } from './theme';
+import { applyPalette, trackColors } from './palette';
 
 /**
  * থিম। 'glass' = লিকুইড গ্লাস (স্বচ্ছ কাচের মতো স্তর, রঙিন নরম পটভূমি, ভাসমান মেনু); 'classic' = আগের নেভি-সাদা চেহারা।
@@ -20,18 +21,27 @@ import { C, F, R, SH } from './theme';
 export const THEMES: { id: string; name: string; sub: string }[] = [
   { id: 'classic', name: 'ক্লাসিক', sub: 'নেভি হেডার, সাদা কার্ড' },
   { id: 'glass', name: 'লিকুইড গ্লাস', sub: 'স্বচ্ছ কাচের স্তর, ভাসমান মেনু' },
+  { id: 'dark', name: 'ডার্ক মোড', sub: 'গাঢ় পটভূমি, রাতে চোখের আরাম' },
 ];
 const THEME_KEY = 'theme';
 export function useThemeId(): string {
   // শুরুতে ক্লাসিক; সেটিং থেকে লিকুইড গ্লাস বেছে নিলে তবেই বদলায়
   const id = useDoc(THEME_KEY)?.id;
-  return id === 'glass' ? 'glass' : 'classic';
+  return id === 'glass' ? 'glass' : id === 'dark' ? 'dark' : 'classic';
 }
 export const useGlass = () => useThemeId() === 'glass';
+/** ডার্ক মোড চালু কি না (রং বদল palette.ts করে; এখানে শুধু হেডারের মতো কয়েকটা বিশেষ জায়গা) */
+export const useDark = () => useThemeId() === 'dark';
 export function useSetTheme(): (id: string) => Promise<void> {
   const { saveDoc } = useStore();
-  return (id) => saveDoc(THEME_KEY, { id });
+  return async (id) => {
+    await saveDoc(THEME_KEY, { id });
+    // রং বদলালে পুরো অ্যাপ নতুন রঙে আবার আঁকা হয় (যে পাতায় ছিলেন সেখানেই থাকে)
+    applyPalette(id === 'dark');
+  };
 }
+/** ডার্ক মোডে হেডারের নিজস্ব রং (এগুলো উল্টানো হয় না) */
+const DH = { bg: '#0F1D27', bar: '#1B2D39', ink: '#EEF4F8', sub: '#A9BFCC', edge: '#22343F' };
 
 /** কাচের স্তরের রং: আধা-স্বচ্ছ সাদা, ওপরে উজ্জ্বল কিনারা */
 const G = {
@@ -78,18 +88,19 @@ export function Backdrop() {
 export function Header({ title, subtitle, onBack, left, right, children }: { title: string; subtitle?: string; onBack?: () => void; left?: React.ReactNode; right?: React.ReactNode; children?: React.ReactNode }) {
   const insets = useSafeAreaInsets();
   const glass = useGlass();
+  const dark = useDark();
   return (
-    <View style={[s.header, { paddingTop: insets.top + 12 }, glass && s.gHeader]}>
+    <View style={[s.header, { paddingTop: insets.top + 12 }, glass && s.gHeader, dark && { backgroundColor: DH.bg, borderBottomWidth: 1, borderColor: DH.edge }]}>
       <View style={s.headerRow}>
         {onBack ? (
           <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="পেছনে যান" style={[s.iconBtn, glass && s.gRound]}>
-            <Icon name="left" color={glass ? C.navy : C.white} size={24} width={2} />
+            <Icon name="left" color={dark ? DH.ink : glass ? C.navy : C.white} size={24} width={2} />
           </Pressable>
         ) : null}
         {left}
         <View style={{ flex: 1, paddingLeft: 8 }}>
-          <Text style={[s.headerTitle, glass && { color: C.navy }]} numberOfLines={2}>{title}</Text>
-          {subtitle ? <Text style={[s.headerSub, glass && { color: C.muted }]} numberOfLines={2}>{subtitle}</Text> : null}
+          <Text style={[s.headerTitle, glass && { color: C.navy }, dark && { color: DH.ink }]} numberOfLines={2}>{title}</Text>
+          {subtitle ? <Text style={[s.headerSub, glass && { color: C.muted }, dark && { color: DH.sub }]} numberOfLines={2}>{subtitle}</Text> : null}
         </View>
         {right}
       </View>
@@ -192,16 +203,17 @@ function MonthPicker({ visible, ym, maxYm, onClose, onPick }: { visible: boolean
 export function Switcher({ label, onPrev, onNext, nextDisabled, pick }: { label: string; onPrev: () => void; onNext: () => void; nextDisabled?: boolean; pick?: { ym: string; maxYm?: string; onPick: (ym: string) => void } }) {
   const [open, setOpen] = useState(false);
   const glass = useGlass();
-  const ink = glass ? C.navy : C.white;
+  const dark = useDark();
+  const ink = dark ? DH.ink : glass ? C.navy : C.white;
   return (
-    <View style={[s.switcher, glass && s.gSwitcher]}>
+    <View style={[s.switcher, glass && s.gSwitcher, dark && { backgroundColor: DH.bar }]}>
       <Pressable onPress={onPrev} accessibilityRole="button" accessibilityLabel="আগেরটি" style={s.iconBtn}>
         <Icon name="left" color={ink} size={20} width={2} />
       </Pressable>
       {pick ? (
         <Pressable onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel={label + ', মাস ও সাল বদলান'} style={s.switcherPick}>
           <Text style={[s.switcherText, { color: ink }]}>{label}</Text>
-          <Icon name="down" color={glass ? C.muted : C.onNavy} size={16} width={2} />
+          <Icon name="down" color={dark ? DH.sub : glass ? C.muted : C.onNavy} size={16} width={2} />
         </Pressable>
       ) : (
         <Text style={[s.switcherText, { color: ink }]}>{label}</Text>
@@ -217,9 +229,10 @@ export function Switcher({ label, onPrev, onNext, nextDisabled, pick }: { label:
 /** হেডারের ডান পাশের গোল-কোণ আইকন বোতাম */
 export function HeaderBtn({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
   const glass = useGlass();
+  const dark = useDark();
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={[s.headerBtn, glass && s.gHeaderBtn]}>
-      <Icon name={icon} color={glass ? C.navy : C.white} size={glass ? 22 : 24} width={2} />
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={[s.headerBtn, glass && s.gHeaderBtn, dark && { backgroundColor: DH.bar }]}>
+      <Icon name={icon} color={dark ? DH.ink : glass ? C.navy : C.white} size={glass ? 22 : 24} width={2} />
     </Pressable>
   );
 }
@@ -760,12 +773,13 @@ export function SavedProvider({ children }: { children: React.ReactNode }) {
 
 /** নিচে আটকে থাকা বোতামের সারি */
 /** সেটিং-ধরনের তালিকার এক সারি: রঙিন আইকন, শিরোনাম, ছোট লেখা, ডানে তীর বা অন্য কিছু */
-export function Row({ icon, title, sub, onPress, right, last, danger, tint, badge }: { icon: IconName; title: string; sub?: string; onPress?: () => void; right?: React.ReactNode; last?: boolean; danger?: boolean; tint?: string; badge?: number }) {
+export function Row({ icon, title, sub, onPress, right, last, danger, tint, badge, dot }: { icon: IconName; title: string; sub?: string; onPress?: () => void; right?: React.ReactNode; last?: boolean; danger?: boolean; tint?: string; badge?: number; dot?: boolean }) {
   const color = danger ? C.amberLine : tint ?? C.blue;
   return (
     <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? 'button' : undefined} style={({ pressed }) => [s.row, !last && s.rowLine, pressed && { backgroundColor: C.ground }]}>
       <View style={[s.rowIcon, { backgroundColor: danger ? C.amberBg : tint ? tint + '1A' : C.sky100 }]}>
         <Icon name={icon} size={20} width={2} color={color} />
+        {dot ? <View style={s.rowDot} accessibilityLabel="নতুন" /> : null}
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={[s.accTitle, danger && { color: C.amberText }]} numberOfLines={2}>{title}</Text>
@@ -794,12 +808,12 @@ export function Group({ title, children }: { title?: string; children: React.Rea
 
 /** বার্তা-বাক্স। tone না দিলে আগের মতো হলুদাভ (সতর্কতা); info / success / error-ও আছে */
 type Tone = 'warn' | 'info' | 'success' | 'error';
-const TONE: Record<Tone, { bg: string; line: string; ink: string; icon: IconName }> = {
+const TONE: Record<Tone, { bg: string; line: string; ink: string; icon: IconName }> = trackColors({
   warn: { bg: C.amberBg, line: '#F7D9A6', ink: C.amberText, icon: 'info' },
   info: { bg: C.infoBg, line: C.infoLine, ink: C.navy2, icon: 'info' },
-  success: { bg: C.greenBg, line: C.greenLine, ink: '#14532D', icon: 'check' },
-  error: { bg: C.redBg, line: C.redLine, ink: '#7F1D1D', icon: 'close' },
-};
+  success: { bg: C.greenBg, line: C.greenLine, ink: C.green, icon: 'check' },
+  error: { bg: C.redBg, line: C.redLine, ink: C.red, icon: 'close' },
+});
 export function Notice({ text, tone = 'warn', icon }: { text: string; tone?: Tone; icon?: IconName }) {
   const t = TONE[tone];
   return (
@@ -891,6 +905,7 @@ export const s = StyleSheet.create({
   iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   switcher: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: C.navy2, borderRadius: 14 },
   switcherText: { fontFamily: F.b6, fontSize: 15, color: C.white },
+  rowDot: { position: 'absolute', top: -3, right: -3, width: 12, height: 12, borderRadius: 6, backgroundColor: '#E11D2E', borderWidth: 2, borderColor: C.white },
   card: { backgroundColor: C.white, borderRadius: R.lg, padding: 16, gap: 14, borderWidth: 1, borderColor: 'rgba(11,36,52,0.06)' },
   cardRaise: { ...SH.card },
   cardTitleIcon: { width: 34, height: 34, borderRadius: 11, backgroundColor: C.sky100, alignItems: 'center', justifyContent: 'center' },

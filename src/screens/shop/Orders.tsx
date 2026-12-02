@@ -6,7 +6,7 @@ import { Icon } from '../../icons';
 import { useNav } from '../../nav';
 import { useRemote } from '../../remote';
 import { payOrder } from '../../pay';
-import { cancelOrder, cartCount, myOrders, Order, order as fetchOrder, PAY_STATUS, ORDER_CODE, Product, savedShip, saveShip, phoneOk, Ship, suggestions, taka, trackOrder, Tracked, useCart } from '../../shop';
+import { cancelOrder, cartCount, Download, myDownloads, myOrders, Order, order as fetchOrder, PAY_STATUS, ORDER_CODE, Product, savedShip, saveShip, phoneOk, Ship, suggestions, taka, trackOrder, Tracked, useCart } from '../../shop';
 import { C, F } from '../../theme';
 import { Btn, Card, CardTitle, Dialog, Group, Header, Notice, Rise, Row, s } from '../../ui';
 import { bnNum, cardWidth, CartButton, Empty, orderDate, ProductCard, SectionTitle, SHOP_PAD, ShopImage, StatusChip, Timeline } from './kit';
@@ -109,6 +109,27 @@ function Support() {
 }
 
 /** একটি অর্ডারের বিস্তারিত: ধাপ, জিনিস, দাম, ঠিকানা, বাতিল; নিচে পণ্যের সাজেশন */
+/** ডিজিটাল পণ্যের ডাউনলোড: পেমেন্ট হলে সার্ভার লিংক দেয় */
+function Downloads({ code, ready }: { code: string; ready: boolean }) {
+  const [list, setList] = useState<Download[] | null>(null);
+  useEffect(() => {
+    myDownloads(code).then(setList).catch(() => setList([]));
+  }, [code, ready]);
+  if (!list || list.length === 0) return null;
+  return (
+    <Card style={{ gap: 10 }}>
+      <CardTitle icon="box" title="আপনার ডিজিটাল পণ্য" />
+      {list.map((d, i) => (
+        <View key={i} style={{ gap: 6 }}>
+          <Text style={st.itemTitle}>{d.title}</Text>
+          {d.note ? <Text style={s.muted}>{d.note}</Text> : null}
+          <Btn title="ডাউনলোড / খুলুন" icon="down" onPress={() => Linking.openURL(d.url).catch(() => {})} />
+        </View>
+      ))}
+    </Card>
+  );
+}
+
 export function OrderDetail({ code }: { code: string }) {
   const nav = useNav();
   const insets = useSafeAreaInsets();
@@ -195,12 +216,16 @@ export function OrderDetail({ code }: { code: string }) {
                 ) : null}
               </Card>
 
+              <Downloads code={o.code} ready={o.payStatus === 'paid' || o.status === 'delivered'} />
+
+              {o.address ? (
               <Card style={{ gap: 6 }}>
                 <CardTitle icon="pin" title="ডেলিভারির ঠিকানা" />
                 <Text style={st.itemTitle}>{o.name} · {bnNum(o.phone)}</Text>
                 <Text style={st.addr}>{o.address}{o.city ? ', ' + o.city : ''}</Text>
                 <Text style={s.muted}>{o.areaName}{o.note ? ' · নির্দেশনা: ' + o.note : ''}</Text>
               </Card>
+              ) : null}
 
               <Support />
               {o.status === 'pending' ? <Btn kind="outline" title="অর্ডার বাতিল করুন" onPress={() => setAsk(true)} /> : null}
@@ -348,7 +373,6 @@ export function ShopAccount() {
             <TextInput value={edit.name} onChangeText={(t) => setEdit({ ...edit, name: t.slice(0, 80) })} placeholder="নাম" accessibilityLabel="নাম" style={s.input} />
             <TextInput value={edit.phone} onChangeText={(t) => setEdit({ ...edit, phone: t.slice(0, 16) })} placeholder="মোবাইল নম্বর" keyboardType="phone-pad" accessibilityLabel="মোবাইল নম্বর" style={s.input} />
             <TextInput value={edit.address} onChangeText={(t) => setEdit({ ...edit, address: t.slice(0, 300) })} placeholder="পূর্ণ ঠিকানা" multiline accessibilityLabel="ঠিকানা" style={[s.input, { height: 76, textAlignVertical: 'top', paddingTop: 10 }]} />
-            <TextInput value={edit.city} onChangeText={(t) => setEdit({ ...edit, city: t.slice(0, 60) })} placeholder="জেলা/শহর" accessibilityLabel="জেলা" style={s.input} />
             <View style={{ flexDirection: 'row', gap: 8 }}>
               {(['inside', 'outside'] as const).map((a) => (
                 <Pressable key={a} onPress={() => setEdit({ ...edit, area: a })} accessibilityRole="radio" accessibilityState={{ checked: edit.area === a }} style={[s.chip, { flex: 1, alignItems: 'center' }, edit.area === a && { backgroundColor: C.blue, borderColor: C.blue }]}>

@@ -23,6 +23,17 @@ function cors(req: Request) {
 const json = (req: Request, body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors(req), 'Content-Type': 'application/json' } });
 
+const VER = /^\d{1,3}(\.\d{1,3}){0,2}$/;
+/** "1.2.10" > "1.2.9" — অঙ্ক ধরে তুলনা */
+function older(a: string, b: string): boolean {
+  const x = a.split('.').map((n) => parseInt(n, 10) || 0);
+  const y = b.split('.').map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    const d = (x[i] ?? 0) - (y[i] ?? 0);
+    if (d !== 0) return d < 0;
+  }
+  return false;
+}
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 Deno.serve(async (req) => {
@@ -62,13 +73,34 @@ Deno.serve(async (req) => {
   if (!msg) return json(req, { error: 'not queued' }, 409);
 
   const tokens: string[] = [];
+  const owners: (string | null)[] = [];
   for (let from = 0; ; from += 1000) {
-    let q = db.from('push_tokens').select('token').eq('enabled', true).order('token').range(from, from + 999);
+    let q = db.from('push_tokens').select('token,user_id').eq('enabled', true).order('token').range(from, from + 999);
     if (msg.audience === 'test') q = q.eq('user_id', who.user.id);
     const { data, error } = await q;
     if (error) break;
-    tokens.push(...(data ?? []).map((r) => r.token as string));
+    for (const r of data ?? []) {
+      tokens.push(r.token as string);
+      owners.push((r.user_id as string | null) ?? null);
+    }
     if (!data || data.length < 1000) break;
+  }
+  // "outdated": শুধু যাঁদের ফোনে target-এর চেয়ে পুরনো সংস্করণ (সংস্করণ জানা না থাকলে পুরনো ধরা হয়)
+  if (msg.audience === 'outdated' && VER.test(String(msg.target ?? ''))) {
+    const latest = String(msg.target);
+    const ids = [...new Set(owners.filter((x): x is string => !!x))];
+    const ver = new Map<string, string>();
+    for (let i = 0; i < ids.length; i += 500) {
+      const { data } = await db.from('app_seen').select('user_id,version').in('user_id', ids.slice(i, i + 500));
+      for (const r of data ?? []) ver.set(r.user_id as string, r.version as string);
+    }
+    const keep = tokens.map((_, i) => {
+      const v = owners[i] ? ver.get(owners[i] as string) : undefined;
+      return !v || older(v, latest);
+    });
+    const kept = tokens.filter((_, i) => keep[i]);
+    tokens.length = 0;
+    tokens.push(...kept);
   }
 
   const payload = (to: string) => ({
@@ -78,7 +110,7 @@ Deno.serve(async (req) => {
     sound: 'default',
     priority: 'high',
     channelId: 'default',
-    data: { action: msg.action, target: msg.target, id: msg.id },
+    data: { action: msg.action, target: msg.action === 'update' ? '' : msg.target, id: msg.id },
     ...(msg.image_url ? { richContent: { image: msg.image_url } } : {}),
   });
 

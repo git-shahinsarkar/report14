@@ -4,12 +4,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import Svg, { Circle } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { addMonths, bn, dateKey, MONTHS_SHORT, monthTitle } from '../bn';
-import { Icon } from '../icons';
+import { Icon, IconName } from '../icons';
 import { useNav } from '../nav';
 import { gaps, Metric, MonthInfo, planHasData, Progress as P, progressOf, reportedDays } from '../progress';
 import { planKey, useDoc, useMonth, useStore } from '../store';
 import { C, F } from '../theme';
-import { Btn, Card, Header, Rise, s } from '../ui';
+import { Btn, Card, Dialog, Header, Rise, s } from '../ui';
 
 const fmt = (x: number) => bn(Math.round(x * 10) / 10);
 const colorOf = (pct: number) => (pct >= 100 ? '#16A34A' : pct >= 70 ? '#0A6A94' : pct >= 40 ? '#D97706' : '#DC2626');
@@ -130,6 +130,146 @@ function useDataMonths(cur: string): MonthInfo[] | null {
 
 const shortOf = (ym: string) => MONTHS_SHORT[Number(ym.slice(5)) - 1];
 
+/** প্রতিটি তথ্য-থাকা মাসের অর্জন (%) — ফোনে জমা রিপোর্ট ও পরিকল্পনা পড়ে, উন্নত ফিল্টারের জন্য */
+type Score = { score: number; hasPlan: boolean; days: number };
+function useScores(list: MonthInfo[] | null, today: string): Record<string, Score> {
+  const [out, setOut] = useState<Record<string, Score>>({});
+  const key = (list ?? []).map((m) => m.ym + m.days + (m.plan ? 'p' : '')).join(',');
+  useEffect(() => {
+    if (!list || !list.length) return;
+    let alive = true;
+    (async () => {
+      const res: Record<string, Score> = {};
+      for (let i = 0; i < list.length; i += 12) {
+        const part = list.slice(i, i + 12);
+        const pairs = await AsyncStorage.multiGet(part.flatMap((m) => ['d:' + m.ym, 'plan:' + m.ym]));
+        const get = (k: string) => {
+          const raw = pairs.find((x) => x[0] === k)?.[1];
+          try {
+            return raw ? JSON.parse(raw) : {};
+          } catch {
+            return {};
+          }
+        };
+        for (const m of part) {
+          const pr = progressOf(m.ym, get('d:' + m.ym), get('plan:' + m.ym), today);
+          res[m.ym] = { score: pr.score, hasPlan: pr.hasPlan, days: m.days };
+        }
+      }
+      if (alive) setOut(res);
+    })().catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [key, today]); // eslint-disable-line react-hooks/exhaustive-deps
+  return out;
+}
+
+type CmpMode = 'none' | 'prev' | 'lastYear' | 'best' | 'pick';
+
+/** উন্নত ফিল্টার: বছর, শুধু পরিকল্পনার মাস, প্রতিটি মাসের অর্জনসহ ঘর, আর তুলনার ধরন */
+function AdvancedFilter({ visible, onClose, list, scores, ym, cur, cmpYm, onApply }: {
+  visible: boolean; onClose: () => void; list: MonthInfo[]; scores: Record<string, Score>; ym: string; cur: string; cmpYm: string | null;
+  onApply: (ym: string, cmp: string | null) => void;
+}) {
+  const [sel, setSel] = useState(ym);
+  const [year, setYear] = useState(ym.slice(0, 4));
+  const [planOnly, setPlanOnly] = useState(false);
+  const [mode, setMode] = useState<CmpMode>('none');
+  const [pickCmp, setPickCmp] = useState<string | null>(cmpYm);
+  useEffect(() => {
+    if (!visible) return;
+    setSel(ym);
+    setYear(ym.slice(0, 4));
+    setPickCmp(cmpYm);
+    setMode(cmpYm ? 'pick' : 'none');
+  }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
+  const years = Array.from(new Set(list.map((m) => m.ym.slice(0, 4))));
+  const months = list.filter((m) => m.ym.startsWith(year) && (!planOnly || m.plan));
+  const has = new Set(list.map((m) => m.ym));
+  const before = list.filter((m) => m.ym < sel);
+  const prevYm = before.length ? before[before.length - 1].ym : null;
+  const lastYearYm = has.has(addMonths(sel, -12)) ? addMonths(sel, -12) : null;
+  const best = list.filter((m) => m.ym !== sel && scores[m.ym]?.hasPlan).sort((a, b) => (scores[b.ym]?.score ?? 0) - (scores[a.ym]?.score ?? 0))[0]?.ym ?? null;
+  const cmpOf = (m: CmpMode): string | null => (m === 'prev' ? prevYm : m === 'lastYear' ? lastYearYm : m === 'best' ? best : m === 'pick' ? (pickCmp !== sel ? pickCmp : null) : null);
+  const MODES: { id: CmpMode; label: string; ok: boolean }[] = [
+    { id: 'none', label: 'তুলনা নেই', ok: true },
+    { id: 'prev', label: 'আগের মাস', ok: !!prevYm },
+    { id: 'lastYear', label: 'গত বছরের এই মাস', ok: !!lastYearYm },
+    { id: 'best', label: 'সেরা মাস', ok: !!best },
+    { id: 'pick', label: 'নিজে বাছুন', ok: list.length > 1 },
+  ];
+  const target = cmpOf(mode);
+  return (
+    <Dialog visible={visible} onClose={onClose} title="উন্নত ফিল্টার">
+      <View style={{ gap: 14 }}>
+        {years.length > 1 ? (
+          <View style={st.years} accessibilityRole="tablist">
+            {years.map((y) => {
+              const on = y === year;
+              return (
+                <Pressable key={y} onPress={() => setYear(y)} accessibilityRole="tab" accessibilityState={{ selected: on }} style={[st.yearSeg, on && st.yearSegOn]}>
+                  <Text style={[st.yearText, on && { color: C.white }]}>{bn(Number(y))}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : null}
+        <Pressable onPress={() => setPlanOnly(!planOnly)} accessibilityRole="checkbox" accessibilityState={{ checked: planOnly }} style={st.checkRow}>
+          <View style={[st.check, planOnly && { backgroundColor: C.blue, borderColor: C.blue }]}>{planOnly ? <Icon name="check" size={13} width={3} color={C.white} /> : null}</View>
+          <Text style={st.checkText}>শুধু পরিকল্পনা থাকা মাস</Text>
+        </Pressable>
+        <View style={st.monthGrid}>
+          {months.length === 0 ? <Text style={st.small}>এই বছরে এমন কোনো মাস নেই।</Text> : null}
+          {months.map((m) => {
+            const on = m.ym === sel;
+            const sc = scores[m.ym];
+            const pct = sc?.hasPlan ? sc.score : null;
+            return (
+              <Pressable key={m.ym} onPress={() => setSel(m.ym)} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={monthTitle(m.ym) + (pct != null ? ', অর্জন ' + bn(pct) + '%' : '')}
+                style={[st.fCell, on && st.mCellOn, m.ym === cur && !on && st.mCellCur]}>
+                <Text style={[st.mName, on && { color: C.white }]}>{shortOf(m.ym)}</Text>
+                <Text style={[st.fPct, { color: on ? C.white : pct != null ? colorOf(pct) : C.muted }]}>{pct != null ? bn(pct) + '%' : '—'}</Text>
+                <View style={[st.fTrack, on && { backgroundColor: 'rgba(255,255,255,0.25)' }]}>
+                  <View style={[st.fFill, { width: `${Math.min(100, pct ?? 0)}%`, backgroundColor: on ? C.sky : pct != null ? colorOf(pct) : C.line }]} />
+                </View>
+                <Text style={[st.mDays, on && { color: C.onNavy }]}>{m.days ? bn(m.days) + ' দিন' : 'পরিকল্পনা'}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        <View style={{ gap: 8 }}>
+          <Text style={st.h3}>কার সাথে তুলনা</Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {MODES.map((x) => {
+              const on = x.id === mode;
+              return (
+                <Pressable key={x.id} disabled={!x.ok} onPress={() => setMode(x.id)} accessibilityRole="radio" accessibilityState={{ checked: on, disabled: !x.ok }} style={[st.chip, on && st.cmpChipOn, !x.ok && { opacity: 0.4 }]}>
+                  <Text style={[st.chipText, on && { color: C.white }]}>{x.label}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          {mode === 'pick' ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+              {[...list].reverse().filter((m) => m.ym !== sel).map((m) => {
+                const on = m.ym === pickCmp;
+                return (
+                  <Pressable key={m.ym} onPress={() => setPickCmp(m.ym)} accessibilityRole="button" accessibilityState={{ selected: on }} style={[st.chip, on && st.cmpChipOn]}>
+                    <Text style={[st.chipText, on && { color: C.white }]}>{shortOf(m.ym) + ' ' + bn(Number(m.ym.slice(0, 4)))}</Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          ) : null}
+          {target ? <Text style={st.small}>{monthTitle(sel)} বনাম {monthTitle(target)}</Text> : null}
+        </View>
+        <Btn title="দেখুন" icon="filter" onPress={() => { onApply(sel, target); onClose(); }} />
+      </View>
+    </Dialog>
+  );
+}
+
 /** উন্নত বিশ্লেষণ: শুধু তথ্য থাকা বছর/মাস বাছাই, যেকোনো মাসের সাথে তুলনা, ঘাটতি ও প্রবণতা */
 export default function ProgressScreen({ ym: start }: { ym?: string }) {
   const nav = useNav();
@@ -141,6 +281,7 @@ export default function ProgressScreen({ ym: start }: { ym?: string }) {
   // undefined = নিজে থেকে (চলতি মাস, না হলে আগের তথ্যের মাস); null = তুলনা নেই
   const [cmpPick, setCmpPick] = useState<string | null | undefined>(undefined);
   const [group, setGroup] = useState('সব');
+  const [adv, setAdv] = useState(false);
   const has = useMemo(() => new Set((list ?? []).map((m) => m.ym)), [list]);
   const ready = list !== null && list.length > 0;
 
@@ -182,9 +323,17 @@ export default function ProgressScreen({ ym: start }: { ym?: string }) {
   const next = idx >= 0 && idx < all.length - 1 ? all[idx + 1].ym : null;
   const info = all.find((m) => m.ym === ym);
   const year = ym.slice(0, 4);
-  const years = Array.from(new Set(all.map((m) => m.ym.slice(0, 4))));
-  const yearMonths = all.filter((m) => m.ym.startsWith(year));
-  const cmpChoices = [...all].reverse().filter((m) => m.ym !== ym);
+  const scores = useScores(list, today);
+  const planned = all.filter((m) => scores[m.ym]?.hasPlan);
+  const bestYm = [...planned].sort((x, y) => (scores[y.ym]?.score ?? 0) - (scores[x.ym]?.score ?? 0))[0]?.ym ?? null;
+  const weakYm = [...planned].sort((x, y) => (scores[x.ym]?.score ?? 0) - (scores[y.ym]?.score ?? 0))[0]?.ym ?? null;
+  const lastWithData = [...all].reverse().find((m) => m.ym < cur)?.ym ?? null;
+  const quick: { label: string; ym: string | null; icon: IconName; tint: string }[] = [
+    { label: 'চলতি মাস', ym: has.has(cur) ? cur : null, icon: 'calendar', tint: C.blue },
+    { label: 'গত মাস', ym: lastWithData, icon: 'left', tint: C.blue },
+    { label: 'সেরা মাস', ym: bestYm, icon: 'star', tint: '#16A34A' },
+    { label: 'দুর্বল মাস', ym: weakYm && weakYm !== bestYm ? weakYm : null, icon: 'target', tint: '#DC2626' },
+  ];
   const pick = (to: string) => {
     if (to === ym) return;
     LayoutAnimation.configureNext(LayoutAnimation.create(180, 'easeInEaseOut', 'opacity'));
@@ -218,6 +367,21 @@ export default function ProgressScreen({ ym: start }: { ym?: string }) {
   return (
     <View style={s.screen}>
       <Header title="পরিকল্পনা বনাম অর্জন" subtitle={'বিশ্লেষণ · ' + monthTitle(ym)} onBack={nav.back} />
+      {ready ? (
+        <AdvancedFilter
+          visible={adv}
+          onClose={() => setAdv(false)}
+          list={all}
+          scores={scores}
+          ym={ym}
+          cur={cur}
+          cmpYm={cmpYm}
+          onApply={(to, c) => {
+            pick(to);
+            setCmpPick(c);
+          }}
+        />
+      ) : null}
       <Rise>
         <ScrollView contentContainerStyle={{ padding: 14, gap: 12, paddingBottom: insets.bottom + 28 }}>
           {/* সময় বাছাই: শুধু যে মাসে রিপোর্ট বা পরিকল্পনা আছে */}
@@ -237,62 +401,32 @@ export default function ProgressScreen({ ym: start }: { ym?: string }) {
               </Pressable>
             </View>
             {list === null ? <ActivityIndicator color={C.blue} /> : null}
-            {ready && years.length > 1 ? (
-              <View style={st.years} accessibilityRole="tablist">
-                {years.map((y) => {
-                  const on = y === year;
-                  const last = all.filter((m) => m.ym.startsWith(y)).pop();
+            {ready ? (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                {quick.map((q) => {
+                  const on = q.ym === ym;
                   return (
-                    <Pressable key={y} onPress={() => last && pick(last.ym)} accessibilityRole="tab" accessibilityState={{ selected: on }} style={[st.yearSeg, on && st.yearSegOn]}>
-                      <Text style={[st.yearText, on && { color: C.white }]}>{bn(Number(y))}</Text>
+                    <Pressable key={q.label} disabled={!q.ym} onPress={() => q.ym && pick(q.ym)} accessibilityRole="button" accessibilityState={{ selected: on, disabled: !q.ym }} style={[st.qChip, on && st.chipOn, !q.ym && { opacity: 0.4 }]}>
+                      <Icon name={q.icon} size={15} width={2.2} color={on ? C.white : q.tint} />
+                      <Text style={[st.chipText, on && { color: C.white }]}>{q.label}</Text>
                     </Pressable>
                   );
                 })}
-              </View>
+              </ScrollView>
             ) : null}
             {ready ? (
-              <View style={st.monthGrid}>
-                {yearMonths.map((m) => {
-                  const on = m.ym === ym;
-                  return (
-                    <Pressable
-                      key={m.ym}
-                      onPress={() => pick(m.ym)}
-                      accessibilityRole="button"
-                      accessibilityLabel={monthTitle(m.ym) + (m.days ? ', ' + bn(m.days) + ' দিনের রিপোর্ট' : '')}
-                      accessibilityState={{ selected: on }}
-                      style={({ pressed }) => [st.mCell, on && st.mCellOn, m.ym === cur && !on && st.mCellCur, pressed && !on && { backgroundColor: C.sky100 }]}
-                    >
-                      <Text style={[st.mName, on && { color: C.white }]}>{shortOf(m.ym)}</Text>
-                      <View style={st.mMeta}>
-                        {m.plan ? <View style={[st.planDot, on && { backgroundColor: C.sky }]} /> : null}
-                        <Text style={[st.mDays, on && { color: C.onNavy }]}>{m.days ? bn(m.days) + ' দিন' : 'পরিকল্পনা'}</Text>
-                      </View>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            ) : null}
-            {ready ? (
-              <View style={{ gap: 8 }}>
-                <View style={st.rowBetween}>
-                  <Text style={st.h3}>তুলনা করুন</Text>
-                  {cmpYm ? <Text style={st.small} numberOfLines={1}>{monthTitle(ym)} বনাম {monthTitle(cmpYm)}</Text> : null}
-                </View>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-                  <Pressable onPress={() => setCmpPick(null)} accessibilityRole="button" accessibilityState={{ selected: !cmpYm }} style={[st.chip, !cmpYm && st.chipOn]}>
-                    <Text style={[st.chipText, !cmpYm && { color: C.white }]}>তুলনা নেই</Text>
+              <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+                <Pressable onPress={() => setAdv(true)} accessibilityRole="button" style={({ pressed }) => [st.advBtn, pressed && { opacity: 0.85 }]}>
+                  <Icon name="filter" size={17} width={2.2} color={C.white} />
+                  <Text style={st.advText}>উন্নত ফিল্টার</Text>
+                  <View style={st.advCount}><Text style={st.advCountText}>{bn(all.length)} মাস</Text></View>
+                </Pressable>
+                {cmpYm ? (
+                  <Pressable onPress={() => setCmpPick(null)} accessibilityRole="button" accessibilityLabel="তুলনা সরান" style={st.cmpTag}>
+                    <Text style={st.cmpTagText} numberOfLines={1}>বনাম {shortOf(cmpYm)} {bn(Number(cmpYm.slice(0, 4)))}</Text>
+                    <Icon name="close" size={13} width={2.6} color="#7C3AED" />
                   </Pressable>
-                  {cmpChoices.map((m) => {
-                    const on = m.ym === cmpYm;
-                    const label = m.ym === cur ? 'চলতি মাস' : shortOf(m.ym) + (m.ym.slice(0, 4) !== year ? ' ' + bn(Number(m.ym.slice(0, 4))) : '');
-                    return (
-                      <Pressable key={m.ym} onPress={() => setCmpPick(m.ym)} accessibilityRole="button" accessibilityLabel={'তুলনা: ' + monthTitle(m.ym)} accessibilityState={{ selected: on }} style={[st.chip, on && st.cmpChipOn]}>
-                        <Text style={[st.chipText, on && { color: C.white }]}>{label}</Text>
-                      </Pressable>
-                    );
-                  })}
-                </ScrollView>
+                ) : null}
               </View>
             ) : null}
           </Card>
@@ -507,6 +641,20 @@ const st = StyleSheet.create({
   trendL: { fontFamily: F.b5, fontSize: 11, color: C.muted },
   chip: { paddingHorizontal: 14, height: 36, borderRadius: 18, borderWidth: 1, borderColor: C.line, backgroundColor: C.white, justifyContent: 'center' },
   chipOn: { backgroundColor: C.navy, borderColor: C.navy },
+  qChip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, height: 38, borderRadius: 19, borderWidth: 1, borderColor: C.line, backgroundColor: C.white },
+  advBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, height: 46, borderRadius: 15, backgroundColor: C.navy, paddingHorizontal: 14 },
+  advText: { flex: 1, fontFamily: F.b6, fontSize: 14.5, color: C.white },
+  advCount: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8, backgroundColor: 'rgba(255,255,255,0.15)' },
+  advCountText: { fontFamily: F.b5, fontSize: 11.5, color: C.white },
+  cmpTag: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 46, paddingHorizontal: 12, borderRadius: 15, backgroundColor: '#F3EEFF', borderWidth: 1, borderColor: '#DDD0FD', maxWidth: '48%' },
+  cmpTagText: { fontFamily: F.b6, fontSize: 13, color: '#6D28D9', flexShrink: 1 },
+  checkRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 40 },
+  check: { width: 22, height: 22, borderRadius: 7, borderWidth: 2, borderColor: C.line, alignItems: 'center', justifyContent: 'center' },
+  checkText: { fontFamily: F.b5, fontSize: 14, color: C.navy },
+  fCell: { width: '31%', minHeight: 84, borderRadius: 14, backgroundColor: C.ground, borderWidth: 1.5, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center', gap: 3, paddingVertical: 8, paddingHorizontal: 6 },
+  fPct: { fontFamily: F.h7, fontSize: 15 },
+  fTrack: { alignSelf: 'stretch', height: 4, borderRadius: 2, backgroundColor: C.lineSoft, overflow: 'hidden' },
+  fFill: { height: 4, borderRadius: 2 },
   chipText: { fontFamily: F.b6, fontSize: 13, color: C.navy },
   mLabel: { flex: 1, fontFamily: F.b6, fontSize: 14, color: C.navy },
   mVal: { fontFamily: F.b4, fontSize: 12.5, color: C.muted },

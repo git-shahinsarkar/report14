@@ -91,6 +91,13 @@ export function routeFromData(data: unknown): Route | { url: string } | null {
       return UUID.test(target) ? { name: 'review', id: target } : { name: 'inbox' };
     case 'signed':
       return { name: 'inbox' };
+    case 'update':
+      return { name: 'settings', section: 'update' };
+    case 'namaz': {
+      const d = new Date();
+      const p2 = (n: number) => (n < 10 ? '0' + n : '' + n);
+      return { name: 'daily', date: d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) };
+    }
     default:
       return null;
   }

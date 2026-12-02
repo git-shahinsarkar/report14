@@ -317,8 +317,7 @@ export default function NamazReport({ ym, remote }: { ym: string; remote?: Remot
           <View style={st.dHead}>
             <Cell flex={0.85}><Text style={st.dth}>তারিখ</Text></Cell>
             {WAQT_NAMES.map((n) => <Cell key={n} flex={1}><Text style={st.dth} numberOfLines={1}>{n}</Text></Cell>)}
-            <Cell flex={1.25}><Text style={st.dth} numberOfLines={2}>{'মসজিদের\nসময়'}</Text></Cell>
-            <Cell flex={1.25}><Text style={st.dth} numberOfLines={2}>{'যেকোনো\nসময়'}</Text></Cell>
+            <Cell flex={1.4}><Text style={st.dth} numberOfLines={2}>{'জামায়াতের\nসেটিং'}</Text></Cell>
           </View>
           </View>
 
@@ -340,8 +339,7 @@ export default function NamazReport({ ym, remote }: { ym: string; remote?: Remot
                   {[0, 1, 2, 3, 4].map((i) => (
                     <Cell key={i} flex={1}><Mark w={day?.namaz[i] ?? 0} forced={forced.includes(i)} /></Cell>
                   ))}
-                  <Cell flex={1.25}>{day ? <Flag v={day.ns?.on} /> : null}</Cell>
-                  <Cell flex={1.25}>{day ? <Flag v={day.ns?.free} /> : null}</Cell>
+                  <Cell flex={1.4}>{day ? <Flag v={day.ns?.on} /> : null}</Cell>
                 </View>
                 {reasons.length || late ? (
                   <View style={st.notes}>
@@ -380,7 +378,7 @@ export default function NamazReport({ ym, remote }: { ym: string; remote?: Remot
               )}
             </View>
             <Text style={st.legendText}>
-              {remote ? 'কারণগুলো ব্যক্তিগত, তাই পাঠানো রিপোর্টে যায় না। ' : ''}"মসজিদের সময়" = সেদিন মসজিদের জামায়াতের সময়ের হিসাব চালু ছিল; "যেকোনো সময়" = সময়ের হিসাব ছাড়াই জামায়াত চালু ছিল। — = তখন এই হিসাব রাখা হতো না।
+              {remote ? 'কারণগুলো ব্যক্তিগত, তাই পাঠানো রিপোর্টে যায় না। ' : ''}"জামায়াতের সেটিং" = সেদিন নামাজের সেটিংয়ে মসজিদের জামায়াতের সময় চালু ছিল কি না। — = তখন এই হিসাব রাখা হতো না।
             </Text>
           </View>
         </ScrollView>

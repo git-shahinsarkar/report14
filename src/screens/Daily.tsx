@@ -123,6 +123,67 @@ const TOGGLES: { k: 'paper' | 'body' | 'self'; label: string }[] = [
   { k: 'self', label: 'আত্মসমালোচনা' },
 ];
 
+/**
+ * "Usage access" অনুমতি কীভাবে দেবেন — ছবির মতো তিন ধাপ: সেটিংস খুলবে → তালিকায় "ব্যক্তিগত রিপোর্ট" → সুইচ চালু।
+ * সুইচটি নিজে নিজে চালু-বন্ধ হয়ে দেখায় কোথায় চাপতে হবে।
+ */
+function UsageGuide() {
+  const a = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.delay(500),
+        Animated.timing(a, { toValue: 1, duration: 420, easing: Easing.out(Easing.cubic), useNativeDriver: false }),
+        Animated.delay(1300),
+        Animated.timing(a, { toValue: 0, duration: 300, useNativeDriver: false }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [a]);
+  const step = (n: string, t: string) => (
+    <View style={st.gStep}>
+      <View style={st.gNum}><Text style={st.gNumText}>{n}</Text></View>
+      <Text style={st.gText}>{t}</Text>
+    </View>
+  );
+  return (
+    <View style={{ gap: 12 }}>
+      <Text style={s.muted}>সোশ্যাল মিডিয়ার সময় ফোনের স্ক্রিন টাইম থেকে নিজে নিজে আসে। এর জন্য একবার "Usage access" অনুমতি চালু করতে হয় — না দিলে দৈনিক রিপোর্ট সংরক্ষণ হবে না।</Text>
+      {step('১', 'নিচের "সেটিংস খুলুন" চাপুন — ফোনের "Usage access" তালিকা খুলবে')}
+      {step('২', 'তালিকা থেকে "ব্যক্তিগত রিপোর্ট" খুঁজে চাপুন')}
+      {step('৩', '"Permit usage access" সুইচ চালু করে পেছনে ফিরে আসুন')}
+      <View style={st.gPhone} accessible accessibilityLabel="উদাহরণ: Usage access তালিকায় ব্যক্তিগত রিপোর্টের সুইচ চালু">
+        <View style={st.gBar}>
+          <Icon name="left" size={16} width={2.2} color={C.navy} />
+          <Text style={st.gBarText}>Usage access</Text>
+        </View>
+        {['Chrome', 'ব্যক্তিগত রিপোর্ট', 'YouTube'].map((name, i) => {
+          const me = i === 1;
+          return (
+            <Animated.View key={name} style={[st.gRow, me && { backgroundColor: a.interpolate({ inputRange: [0, 1], outputRange: ['rgba(0,181,241,0.06)', 'rgba(0,181,241,0.16)'] }) }]}>
+              <View style={[st.gApp, me && { backgroundColor: C.sky }]}>
+                {me ? <Icon name="book" size={14} width={2.2} color="#FFFFFF" /> : null}
+              </View>
+              <Text style={[st.gName, me && { fontFamily: F.b6 }]} numberOfLines={1}>{name}</Text>
+              {me ? (
+                <Animated.View style={[st.gTrack, { backgroundColor: a.interpolate({ inputRange: [0, 1], outputRange: ['#B7C6D0', '#16A34A'] }) }]}>
+                  <Animated.View style={[st.gThumb, { transform: [{ translateX: a.interpolate({ inputRange: [0, 1], outputRange: [2, 20] }) }] }]} />
+                </Animated.View>
+              ) : (
+                <View style={[st.gTrack, { backgroundColor: '#B7C6D0' }]}><View style={[st.gThumb, { transform: [{ translateX: 2 }] }]} /></View>
+              )}
+              {me ? (
+                <Animated.View pointerEvents="none" style={[st.gTap, { opacity: a.interpolate({ inputRange: [0, 0.2, 1], outputRange: [0, 1, 0] }), transform: [{ scale: a.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1.5] }) }] }]} />
+              ) : null}
+            </Animated.View>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
 function Form({ date, saved }: { date: string; saved: Day | undefined }) {
   const nav = useNav();
   const { saveDay } = useStore();
@@ -220,7 +281,7 @@ function Form({ date, saved }: { date: string; saved: Day | undefined }) {
   /** সংরক্ষণের সময় সেই দিনের নামাজ-সেটিং ও প্রথম পূরণের তারিখ জুড়ে দেয় */
   const stamp = (d: Day): Day => ({
     ...d,
-    ns: { on: namazDoc.on === '1' ? 1 : 0, free: namazDoc.free === '1' ? 1 : 0 },
+    ns: { on: namazDoc.on === '1' ? 1 : 0, free: 0 },
     fd: d.fd ?? saved?.fd ?? today,
   });
 
@@ -228,7 +289,16 @@ function Form({ date, saved }: { date: string; saved: Day | undefined }) {
   const kaza = day.namaz.filter((w) => w === 3).length;
   const apps = Object.entries(day.soc?.apps ?? {}).sort((a, b) => b[1] - a[1]);
 
+  // সোশ্যাল মিডিয়ার সময় নিজে নিজে আসে — তাই অনুমতি ("Usage access") ছাড়া রিপোর্ট সংরক্ষণ হয় না
+  const [askPerm, setAskPerm] = useState(false);
+  useEffect(() => {
+    if (askPerm && perm) setAskPerm(false);
+  }, [askPerm, perm]);
   const save = async () => {
+    if (socialSupported && !hasSocialPermission()) {
+      setAskPerm(true);
+      return;
+    }
     await saveDay(date, stamp(day));
     saved$();
     nav.back();
@@ -283,7 +353,7 @@ function Form({ date, saved }: { date: string; saved: Day | undefined }) {
             })}
           </View>
           <Text style={s.muted}>
-            {namazDoc.on === '1' && namazDoc.free !== '1'
+            {namazDoc.on === '1'
               ? 'জামায়াতের সময়ের ভেতরে চাপলে জামায়াত; সময়ের বাইরে একাকী → কাজা → জোরপূর্বক জামায়াত'
               : 'চাপ দিলে বদলাবে: জামায়াত → একাকী → কাজা'}
           </Text>
@@ -380,6 +450,12 @@ function Form({ date, saved }: { date: string; saved: Day | undefined }) {
         <Btn title="সংরক্ষণ করুন" onPress={save} />
       </BottomBar>
 
+      <Dialog visible={askPerm} onClose={() => setAskPerm(false)} title="আগে অনুমতি দিন">
+        <UsageGuide />
+        <Btn title="সেটিংস খুলুন" icon="settings" onPress={openSocialSettings} />
+        <Text style={[s.muted, { textAlign: 'center' }]}>অনুমতি দিয়ে ফিরে এলে নিজে থেকেই এই জানালা বন্ধ হবে, তারপর আবার "সংরক্ষণ করুন" চাপুন।</Text>
+      </Dialog>
+
       <Dialog visible={reasons} onClose={closeReasons} title="নামাজের কারণ">
         <ScrollView style={{ maxHeight: 460 }} contentContainerStyle={{ gap: 14 }} keyboardShouldPersistTaps="handled">
           {pending.length ? <Text style={s.muted}>কারণ লিখে নিচের "ঠিক আছে" চাপুন, সব একসাথে জমা হবে। না লিখলেও রিপোর্ট জমা দেওয়া যায়।</Text> : <Text style={[s.muted, { color: '#166534' }]}>সব কারণ জমা দেওয়া হয়েছে।</Text>}
@@ -412,6 +488,19 @@ function Form({ date, saved }: { date: string; saved: Day | undefined }) {
 }
 
 const st = StyleSheet.create({
+  gStep: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  gNum: { width: 26, height: 26, borderRadius: 13, backgroundColor: C.sky100, alignItems: 'center', justifyContent: 'center' },
+  gNumText: { fontFamily: F.h6, fontSize: 13, color: C.blue },
+  gText: { flex: 1, fontFamily: F.b5, fontSize: 14, lineHeight: 21, color: C.navy },
+  gPhone: { borderRadius: 18, borderWidth: 1.5, borderColor: C.line, backgroundColor: C.white, overflow: 'hidden', marginTop: 4 },
+  gBar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, height: 40, borderBottomWidth: 1, borderColor: C.lineSoft },
+  gBarText: { fontFamily: F.b6, fontSize: 14, color: C.navy },
+  gRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, height: 46 },
+  gApp: { width: 26, height: 26, borderRadius: 8, backgroundColor: C.lineSoft, alignItems: 'center', justifyContent: 'center' },
+  gName: { flex: 1, fontFamily: F.b4, fontSize: 14, color: C.navy },
+  gTrack: { width: 42, height: 24, borderRadius: 12, justifyContent: 'center' },
+  gThumb: { width: 20, height: 20, borderRadius: 10, backgroundColor: '#FFFFFF' },
+  gTap: { position: 'absolute', right: 16, width: 34, height: 34, borderRadius: 17, borderWidth: 2, borderColor: C.sky },
   namazHead: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48 },
   reasonBox: { backgroundColor: C.ground, borderRadius: 12, padding: 12, gap: 4 },
   reasonLine: { fontFamily: F.b4, fontSize: 13, color: C.navy, lineHeight: 20 },

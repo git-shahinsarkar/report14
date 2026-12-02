@@ -16,7 +16,11 @@ export type Banner = { id: string; image: string; title: string; sub: string; ac
 export type SectionId = 'banners' | 'categories' | 'offers' | 'popular' | 'featured' | 'new';
 export type Section = { id: SectionId; title: string; sub: string; on: boolean };
 export type Zone = { id: string; name: string; fee: number; note: string };
-export type AppUpdate = { latest: string; min: string; android: string; ios: string; notes: string };
+/**
+ * at: কবে প্রকাশ হলো (ISO); remind: প্রকাশের কত নম্বর দিনে মনে করাবে (১ = প্রকাশের দিন); force: যত নম্বর দিন থেকে
+ * আপডেট ছাড়া চলবে না (০ = কখনো নয়) — সবই অ্যাডমিন প্যানেল থেকে
+ */
+export type AppUpdate = { latest: string; min: string; android: string; ios: string; notes: string; at: string; remind: number[]; force: number };
 export const DEFAULT_SECTIONS: Section[] = [
   { id: 'banners', title: 'ব্যানার', sub: '', on: true },
   { id: 'categories', title: 'ক্যাটাগরি', sub: '', on: true },
@@ -43,6 +47,8 @@ export type RemoteConfig = {
   whatsapp: string;
   notice: string;
   promo: Promo | null;
+  /** শপ খুললে পুরো পর্দা জুড়ে ব্যানার (অ্যাডমিন → শপের সাজ); every: day দিনে একবার, open প্রতিবার, once একবারই */
+  shopPopup: (Banner & { every: 'day' | 'open' | 'once' }) | null;
 };
 
 const DEFAULT_ZONES: Zone[] = [
@@ -50,7 +56,7 @@ const DEFAULT_ZONES: Zone[] = [
   { id: 'outside', name: 'ঢাকার বাইরে', fee: 130, note: '২–৪ দিনে' },
 ];
 const DEFAULT: RemoteConfig = {
-  shopTab: false, tagline: 'পণ্য হাতে পেয়ে টাকা দিন', banners: [], sections: DEFAULT_SECTIONS, zones: DEFAULT_ZONES, cod: true, eps: false, donateEps: false, update: null,
+  shopTab: false, tagline: 'পণ্য হাতে পেয়ে টাকা দিন', banners: [], sections: DEFAULT_SECTIONS, zones: DEFAULT_ZONES, cod: true, eps: false, donateEps: false, update: null, shopPopup: null,
   shopTitle: 'শপ', deliveryInside: 70, deliveryOutside: 130, freeOver: 0, phone: '', whatsapp: '', notice: '', promo: null,
 };
 const CACHE_KEY = 'remote_config';
@@ -125,7 +131,30 @@ function cleanUpdate(raw: unknown): AppUpdate | null {
   const latest = text(u.latest, 12);
   if (!VERSION.test(latest)) return null;
   const min = text(u.min, 12);
-  return { latest, min: VERSION.test(min) ? min : '', android: safeUrl(u.android), ios: safeUrl(u.ios), notes: text(u.notes, 500) };
+  const at = text(u.at, 40);
+  const remind = (Array.isArray(u.remind) ? u.remind : [1, 3])
+    .map((d) => Math.round(Number(d)))
+    .filter((d) => Number.isFinite(d) && d >= 1 && d <= 60)
+    .slice(0, 10);
+  return {
+    latest,
+    min: VERSION.test(min) ? min : '',
+    android: safeUrl(u.android),
+    ios: safeUrl(u.ios),
+    notes: text(u.notes, 500),
+    at: Number.isFinite(Date.parse(at)) ? at : '',
+    remind: remind.length ? [...new Set(remind)].sort((a, b) => a - b) : [],
+    force: u.force === undefined ? 5 : int(u.force, 90, 0),
+  };
+}
+
+function cleanPopup(raw: unknown): RemoteConfig['shopPopup'] {
+  const p = objOf(raw);
+  if (p.on !== true) return null;
+  const b = cleanBanners([p])[0];
+  if (!b) return null;
+  const every = p.every === 'open' || p.every === 'once' ? p.every : 'day';
+  return { ...b, id: text(p.id, 40) || b.image.slice(-24), every };
 }
 
 function cleanConfig(raw: unknown, promo: unknown): RemoteConfig {
@@ -152,6 +181,7 @@ function cleanConfig(raw: unknown, promo: unknown): RemoteConfig {
     whatsapp: phoneText(r.support_whatsapp ?? r.whatsapp),
     notice: text(r.shop_notice ?? r.notice, 200),
     promo: cleanPromo(promo),
+    shopPopup: cleanPopup(layout.popup),
   };
 }
 

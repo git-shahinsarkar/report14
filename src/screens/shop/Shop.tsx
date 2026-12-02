@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, BackHandler, Dimensions, Easing, FlatList, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Icon, IconName } from '../../icons';
 import { useLock } from '../../lock';
 import { Logo } from '../../logo';
@@ -196,31 +197,65 @@ function Banners({ items }: { items: Banner[] }) {
   );
 }
 
-/** ভরসার ছোট সারি: ডেলিভারি চার্জ, ক্যাশ অন ডেলিভারি, ফ্রি ডেলিভারির সীমা (দূরের সেটিং থেকে) */
-function Trust() {
+/** শপ খুললে পুরো পর্দা জুড়ে ব্যানার (অ্যাডমিন প্যানেল → শপের সাজ → পুরো পর্দার ব্যানার) */
+function ShopPopup() {
   const nav = useNav();
   const remote = useRemote();
-  const items: { icon: IconName; a: string; b: string; go?: () => void }[] = [
-    { icon: 'truck', a: (remote.zones[0]?.name.split(' ')[0] ?? '') + ' ' + taka(remote.zones[0]?.fee ?? 0), b: 'ডেলিভারি চার্জ' },
-    remote.eps && !remote.cod ? { icon: 'shieldCheck', a: 'নিরাপদ', b: 'অনলাইন পেমেন্ট' } : { icon: 'shieldCheck', a: remote.eps ? 'COD + অনলাইন' : 'ক্যাশ অন', b: remote.eps ? 'দুইভাবেই পেমেন্ট' : 'ডেলিভারি' },
-    remote.freeOver > 0 ? { icon: 'tag', a: taka(remote.freeOver) + '+ এ', b: 'ফ্রি ডেলিভারি' } : { icon: 'box', a: 'অর্ডার', b: 'ট্র্যাক করুন', go: () => nav.go({ name: 'track' }) },
-  ];
+  const b = remote.shopPopup;
+  const insets = useSafeAreaInsets();
+  const [show, setShow] = useState(false);
+  const a = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!b) return;
+    const today = new Date().toDateString();
+    AsyncStorage.getItem('shop_popup_seen')
+      .then((raw) => {
+        const j = raw ? JSON.parse(raw) : null;
+        const seen = j && j.id === b.id;
+        setShow(b.every === 'open' || !seen || (b.every === 'day' && j.day !== today));
+      })
+      .catch(() => setShow(true));
+  }, [b?.id, b?.every]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (show) Animated.spring(a, { toValue: 1, useNativeDriver: true, damping: 16, stiffness: 180 }).start();
+  }, [show, a]);
+  if (!b || !show) return null;
+  const close = () => {
+    AsyncStorage.setItem('shop_popup_seen', JSON.stringify({ id: b.id, day: new Date().toDateString() })).catch(() => {});
+    Animated.timing(a, { toValue: 0, duration: 180, useNativeDriver: true }).start(() => setShow(false));
+  };
+  const go = () => {
+    close();
+    if (b.action === 'product') nav.go({ name: 'product', id: b.target });
+    else if (b.action === 'category') nav.go({ name: 'shopList', cat: b.target, title: b.title || undefined });
+    else if (b.action === 'list') nav.go({ name: 'shopList', title: b.target === 'offers' ? 'অফারে আছে' : b.target === 'popular' ? 'সবচেয়ে বেশি বিক্রি' : 'সব পণ্য' });
+    else if (b.action === 'url' && b.target) WebBrowser.openBrowserAsync(b.target, { toolbarColor: '#0B2434', controlsColor: '#FFFFFF' }).catch(() => {});
+  };
   return (
-    <View style={{ paddingHorizontal: SHOP_PAD }}>
-      <View style={st.trust}>
-        {items.map((t, i) => (
-          <Pressable key={i} disabled={!t.go} onPress={t.go} accessibilityRole={t.go ? 'button' : undefined} style={[st.trustItem, i > 0 && st.trustLine]}>
-            <View style={st.trustIcon}>
-              <Icon name={t.icon} size={17} width={2} color={C.blue} />
-            </View>
-            <View style={{ flexShrink: 1 }}>
-              <Text style={st.trustA} numberOfLines={1}>{t.a}</Text>
-              <Text style={st.trustB} numberOfLines={1}>{t.b}</Text>
-            </View>
+    <Modal visible transparent animationType="none" statusBarTranslucent onRequestClose={close}>
+      <Animated.View style={[st.popBack, { opacity: a }]}>
+        <Animated.View style={[st.popBox, { marginTop: insets.top + 16, marginBottom: insets.bottom + 16, transform: [{ scale: a.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] }) }] }]}>
+          <Pressable onPress={go} disabled={b.action === 'none'} accessibilityRole={b.action === 'none' ? undefined : 'button'} accessibilityLabel={b.title || 'ব্যানার'} style={{ flex: 1 }}>
+            <ShopImage uri={b.image} style={StyleSheet.absoluteFill} fit="cover" />
+            {b.title || b.sub ? (
+              <View style={st.popText}>
+                {b.title ? <Text style={st.popTitle} numberOfLines={2}>{b.title}</Text> : null}
+                {b.sub ? <Text style={st.popSub} numberOfLines={3}>{b.sub}</Text> : null}
+                {b.action !== 'none' ? (
+                  <View style={st.popBtn}>
+                    <Text style={st.popBtnText}>দেখুন</Text>
+                    <Icon name="right" size={16} width={2.4} color="#0B2434" />
+                  </View>
+                ) : null}
+              </View>
+            ) : null}
           </Pressable>
-        ))}
-      </View>
-    </View>
+          <Pressable onPress={close} accessibilityRole="button" accessibilityLabel="বন্ধ করুন" hitSlop={10} style={st.popClose}>
+            <Icon name="close" size={20} width={2.4} color="#FFFFFF" />
+          </Pressable>
+        </Animated.View>
+      </Animated.View>
+    </Modal>
   );
 }
 
@@ -296,7 +331,7 @@ export function ShopHome({ onBack }: { onBack?: () => void }) {
         </View>
       ) : null}
       {remote.sections.filter((x) => x.on).map((sec) => {
-        if (sec.id === 'banners') return <View key="b" style={{ gap: 20 }}>{remote.banners.length ? <Banners items={remote.banners} /> : <Hero items={featured} />}{items ? <Trust /> : null}</View>;
+        if (sec.id === 'banners') return <View key="b" style={{ gap: 20 }}>{remote.banners.length ? <Banners items={remote.banners} /> : <Hero items={featured} />}</View>;
         if (sec.id === 'categories')
           return cats.length ? (
             <View key="c" style={{ gap: 10 }}>
@@ -336,6 +371,7 @@ export function ShopHome({ onBack }: { onBack?: () => void }) {
 
   return (
     <View style={s.screen}>
+      <ShopPopup />
       <Header
         title={remote.shopTitle}
         subtitle={remote.tagline}
@@ -802,6 +838,14 @@ function SearchPanel({ from, onClose }: { from: Rect | null; onClose: () => void
 }
 
 const st = StyleSheet.create({
+  popBack: { flex: 1, backgroundColor: 'rgba(5,15,22,0.82)', paddingHorizontal: 16 },
+  popBox: { flex: 1, borderRadius: 28, overflow: 'hidden', backgroundColor: '#0B2434' },
+  popText: { position: 'absolute', left: 0, right: 0, bottom: 0, padding: 22, paddingTop: 60, gap: 6, backgroundColor: 'rgba(5,15,22,0.55)' },
+  popTitle: { fontFamily: F.h7, fontSize: 26, lineHeight: 34, color: '#FEFEFE' },
+  popSub: { fontFamily: F.b4, fontSize: 15, lineHeight: 22, color: '#DCEFF8' },
+  popBtn: { marginTop: 8, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 18, height: 46, borderRadius: 23, backgroundColor: '#FFFFFF' },
+  popBtnText: { fontFamily: F.b6, fontSize: 15, color: '#0B2434' },
+  popClose: { position: 'absolute', top: 14, right: 14, width: 42, height: 42, borderRadius: 21, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center' },
   banner: { height: 168, borderRadius: 22, overflow: 'hidden', backgroundColor: C.navy },
   bannerImg: { width: '100%', height: '100%' },
   bannerShade: { position: 'absolute', left: 0, right: 0, bottom: 0, padding: 14, paddingTop: 30, backgroundColor: 'rgba(11,36,52,0.55)' },

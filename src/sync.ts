@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { supabase } from './auth';
 import { ensureProfile, loggedIn, pullSigned, pushProfile, useOnForeground } from './cloud';
-import { autoBackup, syncAutoBackup } from './drive';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { autoBackup, RESYNC_SIGNS, syncAutoBackup } from './drive';
 import { useMySign, useSigns } from './sign';
 import { PROFILE_KEY, useDoc, useStore } from './store';
 
@@ -50,10 +51,16 @@ export function useCloudSync(): () => void {
         pushed.current = fingerprint;
       }
 
-      const { list, done } = await pullSigned(code);
-      if (list.length > 0) {
-        await latest.current.signs.addMany(list);
-        await done();
+      // ব্যাকআপ ফেরানোর পরে, বা ফোনে একটিও সিগনেচার না থাকলে, সার্ভারের সব পুরনো সিগনেচার আবার আনে
+      // ফোনের সিগনেচার এখনো পড়া না হলে এবার বাদ (নইলে পুরনোগুলো মুছে যেতে পারত)
+      if (latest.current.signs.ready) {
+        const resync = (await AsyncStorage.getItem(RESYNC_SIGNS)) === '1' || latest.current.signs.signs.length === 0;
+        const { list, done } = await pullSigned(code, resync);
+        if (list.length > 0) {
+          await latest.current.signs.addMany(list);
+          await done();
+        }
+        if (resync) await AsyncStorage.removeItem(RESYNC_SIGNS);
       }
       await autoBackup();
       await syncAutoBackup();

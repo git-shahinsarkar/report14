@@ -9,10 +9,10 @@ import { usePending } from '../cloud';
 import { Icon, IconName } from '../icons';
 import { Logo } from '../logo';
 import { useNav } from '../nav';
-import { unitType, useInbox as useJoinRequests, useOrg, unitOf } from '../org';
 import { useInboxMsgs } from '../orgmsg';
 import { planKey, useDoc, useMonth, useStore } from '../store';
 import { C, F } from '../theme';
+import { UpdateCard, useUpdate } from '../update';
 import { Btn, Card, Header, HeaderBtn, Rise, s, useTabSpace } from '../ui';
 
 const R = 38;
@@ -38,7 +38,8 @@ export default function Home() {
   const prog = useMemo(() => progressOf(ym, days ?? {}, plan, today), [ym, days, plan, today]);
   const weak = gaps(prog);
   const msgs = useInboxMsgs();
-  const inboxCount = pending + msgs.unread;
+  const upd = useUpdate();
+  const inboxCount = pending + msgs.unread + (upd.due ? 1 : 0);
   // দুর্বলগুলো আগে, তারপর বাকি লক্ষ্যগুলো — মোট ৪টি
   const homeMetrics = [...weak, ...prog.metrics.filter((m) => m.pct != null && !weak.includes(m))].slice(0, 4);
 
@@ -47,7 +48,11 @@ export default function Home() {
       <Header
         title="ব্যক্তিগত রিপোর্ট"
         subtitle={longDate(today)}
-        left={<View style={st.logo}><Logo size={50} radius={14} /></View>}
+        left={
+          <Pressable onPress={() => nav.go({ name: 'org' })} accessibilityRole="button" accessibilityLabel="সাংগঠনিক কাঠামো খুলুন" hitSlop={6} style={({ pressed }) => [st.logo, pressed && { opacity: 0.85, transform: [{ scale: 0.96 }] }]}>
+            <Logo size={50} radius={14} />
+          </Pressable>
+        }
         right={
           <View style={{ flexDirection: 'row' }}>
             <View>
@@ -60,6 +65,7 @@ export default function Home() {
       />
       <Rise>
       <ScrollView contentContainerStyle={[s.body, { paddingBottom: tabSpace }]}>
+        <UpdateCard compact />
         <InboxAlert pending={pending} onPress={() => nav.go({ name: 'inbox' })} />
         <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
           <View accessible accessibilityLabel={bn(SLOT_COUNT) + 'টির মধ্যে ' + bn(filled) + 'টি ঘর পূরণ'}>
@@ -84,8 +90,6 @@ export default function Home() {
             </Pressable>
           </View>
         </Card>
-
-        <OrgCard />
 
         <View style={{ gap: 10 }}>
           <Text style={st.h2}>এই সপ্তাহ</Text>
@@ -193,115 +197,6 @@ function InboxAlert({ pending, onPress }: { pending: number; onPress: () => void
   );
 }
 
-/** সাংগঠনিক কাঠামো — হোমে সবচেয়ে চোখে পড়ার মতো জায়গায় */
-function OrgCard() {
-  const nav = useNav();
-  const { org, ready } = useOrg();
-  const linked = useDoc('orgmember');
-  const root = unitOf(org, org.rootId);
-  if (!ready) return null;
-  if (!root) {
-    const on = linked?.on === '1';
-    return (
-      <View style={st.orgCta}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <View style={[st.orgIcon, { backgroundColor: C.sky100 }]}>
-            <Icon name="tree" size={24} width={2} color={C.blue} />
-          </View>
-          <View style={{ flex: 1, gap: 2 }}>
-            <Text style={st.orgCtaTitle}>সাংগঠনিক কাঠামো</Text>
-            <Text style={s.muted} numberOfLines={2}>
-              {on ? [linked?.duty, linked?.branch].filter(Boolean).join(' · ') || 'আপনি একটি কাঠামোয় যুক্ত আছেন' : 'ইউনিট, দায়িত্বশীল ও জনশক্তি — সব এক জায়গায়, ফোনেই'}
-            </Text>
-          </View>
-        </View>
-        <View style={{ flexDirection: 'row', gap: 10 }}>
-          {on ? (
-            <>
-              <OrgPill icon="inbox" title="বার্তা" onPress={() => nav.go({ name: 'orgMessages', tab: 'in' })} primary />
-              <OrgPill icon="tree" title="কাঠামো" onPress={() => nav.go({ name: 'org' })} />
-            </>
-          ) : (
-            <>
-              <OrgPill icon="plus" title="তৈরি করুন" onPress={() => nav.go({ name: 'org' })} primary />
-              <OrgPill icon="qr" title="কোডে যুক্ত হোন" onPress={() => nav.go({ name: 'orgJoin' })} />
-            </>
-          )}
-        </View>
-      </View>
-    );
-  }
-  return <OwnerOrgCard rootName={root.name} rootType={unitType(root)} />;
-}
-
-function OwnerOrgCard({ rootName, rootType }: { rootName: string; rootType: string }) {
-  const nav = useNav();
-  const { org } = useOrg();
-  const requests = useJoinRequests();
-  const resp = org.people.filter((p) => p.kind === 'resp').length;
-  const member = org.people.filter((p) => p.kind === 'member').length;
-  const units = Math.max(0, org.units.length - 1);
-  const onApp = new Set(org.people.map((p) => p.userId).filter(Boolean)).size;
-  return (
-    <Pressable onPress={() => nav.go({ name: 'org' })} accessibilityRole="button" accessibilityLabel={'সাংগঠনিক কাঠামো: ' + rootName} style={({ pressed }) => [st.org, pressed && { opacity: 0.92 }]}>
-      <View style={st.orgGlow} pointerEvents="none" />
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-        <View style={st.orgIcon}>
-          <Icon name="tree" size={24} width={2} color={C.navy} />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text style={st.orgKicker}>সাংগঠনিক কাঠামো · {rootType}</Text>
-          <Text style={st.orgName} numberOfLines={1}>{rootName}</Text>
-        </View>
-        {requests.length ? (
-          <View style={st.orgReq}>
-            <Text style={st.orgReqText}>{bn(requests.length)}টি অনুরোধ</Text>
-          </View>
-        ) : (
-          <Icon name="right" size={20} width={2} color={C.onNavy} />
-        )}
-      </View>
-      <View style={st.orgStats}>
-        <OrgStat n={resp} label="দায়িত্বশীল" />
-        <View style={st.orgDiv} />
-        <OrgStat n={member} label="জনশক্তি" />
-        <View style={st.orgDiv} />
-        <OrgStat n={units} label="ইউনিট" />
-        <View style={st.orgDiv} />
-        <OrgStat n={onApp} label="অ্যাপে" />
-      </View>
-      <View style={{ flexDirection: 'row', gap: 10 }}>
-        <Pressable onPress={() => nav.go({ name: 'orgSend' })} accessibilityRole="button" style={({ pressed }) => [st.orgAct, st.orgActOn, pressed && { opacity: 0.85 }]}>
-          <Icon name="megaphone" size={16} width={2} color={C.navy} />
-          <Text style={[st.orgActText, { color: C.navy }]}>বার্তা পাঠান</Text>
-        </Pressable>
-        <Pressable onPress={() => nav.go({ name: 'org' })} accessibilityRole="button" style={({ pressed }) => [st.orgAct, pressed && { opacity: 0.85 }]}>
-          <Icon name="users" size={16} width={2} color={C.white} />
-          <Text style={st.orgActText}>{requests.length ? 'অনুরোধ দেখুন' : 'কাঠামো খুলুন'}</Text>
-        </Pressable>
-      </View>
-    </Pressable>
-  );
-}
-
-function OrgStat({ n, label }: { n: number; label: string }) {
-  return (
-    <View style={{ flex: 1, alignItems: 'center', gap: 2 }}>
-      <Text style={st.orgStatN}>{bn(n)}</Text>
-      <Text style={st.orgStatL} numberOfLines={1}>{label}</Text>
-    </View>
-  );
-}
-
-function OrgPill({ icon, title, onPress, primary }: { icon: IconName; title: string; onPress: () => void; primary?: boolean }) {
-  return (
-    <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => [st.pill, primary && st.pillOn, pressed && { opacity: 0.85 }]}>
-      <Icon name={icon} size={16} width={2.2} color={primary ? C.white : C.blue} />
-      <Text style={[st.pillText, primary && { color: C.white }]} numberOfLines={1}>{title}</Text>
-    </Pressable>
-  );
-}
-
 function Shortcut({ icon, title, onPress }: { icon: IconName; title: string; onPress: () => void }) {
   return (
     <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => [st.shortcut, pressed && { transform: [{ scale: 0.97 }], opacity: 0.9 }]}>
@@ -326,25 +221,6 @@ const st = StyleSheet.create({
   alertBadgeText: { fontFamily: F.b6, fontSize: 10.5, color: C.white },
   alertTitle: { fontFamily: F.h6, fontSize: 15, color: C.white },
   alertSub: { fontFamily: F.b4, fontSize: 13, color: C.onNavy },
-  org: { backgroundColor: C.navy, borderRadius: 22, padding: 16, gap: 14, overflow: 'hidden' },
-  orgGlow: { position: 'absolute', width: 220, height: 220, borderRadius: 110, right: -80, top: -110, backgroundColor: 'rgba(14,165,233,0.22)' },
-  orgIcon: { width: 48, height: 48, borderRadius: 15, backgroundColor: C.sky, alignItems: 'center', justifyContent: 'center' },
-  orgKicker: { fontFamily: F.b5, fontSize: 12.5, color: C.onNavy },
-  orgName: { fontFamily: F.h7, fontSize: 20, color: C.white, lineHeight: 28 },
-  orgReq: { backgroundColor: '#F59E0B', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 },
-  orgReqText: { fontFamily: F.b6, fontSize: 12, color: C.navy },
-  orgStats: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: 16, paddingVertical: 12 },
-  orgDiv: { width: 1, height: 28, backgroundColor: 'rgba(255,255,255,0.14)' },
-  orgStatN: { fontFamily: F.h7, fontSize: 20, color: C.white },
-  orgStatL: { fontFamily: F.b5, fontSize: 12, color: C.onNavy },
-  orgAct: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 42, borderRadius: 13, backgroundColor: 'rgba(255,255,255,0.12)' },
-  orgActOn: { backgroundColor: C.sky },
-  orgActText: { fontFamily: F.h6, fontSize: 14, color: C.white },
-  orgCta: { backgroundColor: C.white, borderRadius: 20, padding: 16, gap: 14, borderWidth: 1, borderColor: C.lineSoft },
-  orgCtaTitle: { fontFamily: F.h6, fontSize: 17, color: C.navy },
-  pill: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 44, borderRadius: 13, backgroundColor: C.sky100 },
-  pillOn: { backgroundColor: C.blue },
-  pillText: { fontFamily: F.h6, fontSize: 14, color: C.blue },
   logo: { marginLeft: 8, marginRight: 4 },
   badge: { position: 'absolute', top: -4, right: 0, minWidth: 20, height: 20, borderRadius: 10, backgroundColor: C.sky, borderWidth: 2, borderColor: C.navy, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 },
   badgeText: { fontFamily: F.b6, fontSize: 11, color: C.navy, lineHeight: 14 },

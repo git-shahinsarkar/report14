@@ -118,11 +118,17 @@ export default function ProductScreen({ id }: { id: string }) {
             <Text style={st.title}>{p.title}</Text>
             <Price price={price} compare={compare} big />
             <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+              {p.digital ? (
+                <View style={[st.stock, { backgroundColor: '#EDE9FE' }]}>
+                  <Text style={[st.stockText, { color: '#6D28D9' }]}>ডিজিটাল পণ্য · পেমেন্টের পরই ডাউনলোড</Text>
+                </View>
+              ) : (
               <View style={[st.stock, out ? st.stockOut : stock <= 5 ? st.stockLow : null]}>
                 <Text style={[st.stockText, out ? { color: '#B91C1C' } : stock <= 5 ? { color: '#92400E' } : null]}>
                   {out ? 'স্টক শেষ' : stock <= 5 ? 'মাত্র ' + bnNum(stock) + 'টি বাকি' : 'স্টকে আছে'}
                 </Text>
               </View>
+              )}
               {p.sold > 0 ? (
                 <View style={st.stock}><Text style={st.stockText}>{bnNum(p.sold)}টি বিক্রি হয়েছে</Text></View>
               ) : null}
@@ -161,7 +167,7 @@ export default function ProductScreen({ id }: { id: string }) {
                 ))
               : null}
 
-            {!out ? (
+            {!out && !p.digital ? (
               <View style={st.qtyRow}>
                 <Text style={st.qtyLabel}>পরিমাণ</Text>
                 <View style={st.qtyBox}>
@@ -178,8 +184,8 @@ export default function ProductScreen({ id }: { id: string }) {
 
             <Card style={{ gap: 10 }}>
               <View style={st.infoRow}>
-                <Icon name="truck" size={20} width={1.8} />
-                <Text style={st.infoText}>{remote.zones.map((z) => z.name + ' ' + (z.fee ? taka(z.fee) : 'ফ্রি')).join(', ')}{remote.freeOver > 0 ? ' · ' + taka(remote.freeOver) + '-এর বেশি অর্ডারে ফ্রি' : ''}</Text>
+                <Icon name={p.digital ? 'box' : 'truck'} size={20} width={1.8} />
+                <Text style={st.infoText}>{p.digital ? 'ডেলিভারি চার্জ নেই — পেমেন্টের পর "আমার অর্ডার" পাতায় ডাউনলোডের লিংক' : remote.zones.map((z) => z.name + ' ' + (z.fee ? taka(z.fee) : 'ফ্রি')).join(', ') + (remote.freeOver > 0 ? ' · ' + taka(remote.freeOver) + '-এর বেশি অর্ডারে ফ্রি' : '')}</Text>
               </View>
               <View style={st.infoRow}>
                 <Icon name="wallet" size={20} width={1.8} />

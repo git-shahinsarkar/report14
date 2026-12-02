@@ -20,10 +20,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -31,13 +31,21 @@ jobs:
         run: npm ci
       - name: Typecheck
         run: npx tsc --noEmit
-      - name: Check Expo token
+      - name: Check secrets
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          EAS_PROJECT_ID: ${{ secrets.EAS_PROJECT_ID }}
         run: |
-          if [ -z "$EXPO_TOKEN" ]; then echo "EXPO_TOKEN সিক্রেট বসানো নেই (README দেখুন)"; exit 1; fi
+          ok=1
+          if [ -z "$EXPO_TOKEN" ]; then echo "::error::EXPO_TOKEN সিক্রেট নেই — expo.dev → Account settings → Access tokens থেকে বানিয়ে GitHub Secrets-এ EXPO_TOKEN নামে রাখুন"; ok=0; fi
+          if [ -z "$EAS_PROJECT_ID" ]; then echo "::error::EAS_PROJECT_ID সিক্রেট নেই — expo.dev → Report App → General → Project ID"; ok=0; fi
+          [ "$ok" = 1 ] || exit 1
       - name: Build on EAS
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           EAS_PROJECT_ID: ${{ secrets.EAS_PROJECT_ID }}
-        run: npx --yes eas-cli@latest build --platform ios --profile ${{ inputs.profile }} --non-interactive --no-wait
+        run: |
+          if ! npx --yes eas-cli@latest build --platform ios --profile ${{ inputs.profile }} --non-interactive --no-wait; then
+            echo "::error::iOS বিল্ড শুরু হয়নি। সাধারণ কারণ: Apple Developer অ্যাকাউন্ট (বছরে ~\$99) ও iOS সার্টিফিকেট এখনো EAS-এ বসানো হয়নি (README → iPhone অ্যাপ)। ওপরের লগে আসল কারণ আছে।"
+            exit 1
+          fi

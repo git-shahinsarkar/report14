@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { Animated, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { bn, daysInMonth, monthTitle, round1 } from '../bn';
+import { addMonths, bn, dateKey, daysInMonth, longDate, monthTitle, parseDate, round1 } from '../bn';
 import { socialMinutes } from '../calc';
 import { CONTACT_FIELDS, DIST_FIELDS } from '../forms';
 import { Icon } from '../icons';
@@ -9,7 +9,7 @@ import { Remote, useNav } from '../nav';
 import { Day, useMonth } from '../store';
 import { C, F } from '../theme';
 import { useSigns } from '../sign';
-import { Header, HeaderBtn, Rise, s, SignText } from '../ui';
+import { Dialog, Header, HeaderBtn, Rise, s, SignText, Switcher } from '../ui';
 
 type Col = { label: string; get: (d: Day) => number; tick?: boolean };
 type Group = { title: string; cols: Col[] };
@@ -70,7 +70,10 @@ const MONTHS = ['জানু', 'ফেব্রু', 'মার্চ', 'এপ
 const bnDay = (d: string) => bn(Number(d.slice(8))) + ' ' + MONTHS[Number(d.slice(5, 7)) - 1];
 
 /** remote দিলে অন্যের পাঠানো রিপোর্ট দেখায় (শুধু দেখার জন্য) */
-export default function Table({ ym, remote }: { ym: string; remote?: Remote }) {
+export default function Table({ ym: first, remote }: { ym: string; remote?: Remote }) {
+  // নিজের ছকে মাস বদলানো যায় (মাস মেনুর মতো); অন্যের পাঠানো রিপোর্ট শুধু সেই মাসের
+  const thisYm = dateKey(new Date()).slice(0, 7);
+  const [ym, setYm] = useState(first);
   const nav = useNav();
   const insets = useSafeAreaInsets();
   const { signs } = useSigns();
@@ -102,7 +105,7 @@ export default function Table({ ym, remote }: { ym: string; remote?: Remote }) {
     <View style={s.screen}>
       <Header
         title="মাসিক রিপোর্টের ছক"
-        subtitle={(remote ? (remote.name || 'নাম নেই') + ' · ' : '') + monthTitle(ym) + ' · ডানে-বাঁয়ে সরিয়ে দেখুন'}
+        subtitle={(remote ? (remote.name || 'নাম নেই') + ' · ' + monthTitle(ym) + ' · ' : '') + 'ডানে-বাঁয়ে সরিয়ে দেখুন'}
         onBack={nav.back}
         right={
           remote ? undefined : (
@@ -112,7 +115,11 @@ export default function Table({ ym, remote }: { ym: string; remote?: Remote }) {
             </View>
           )
         }
-      />
+      >
+        {remote ? null : (
+          <Switcher label={monthTitle(ym)} onPrev={() => setYm(addMonths(ym, -1))} onNext={() => setYm(addMonths(ym, 1))} nextDisabled={ym >= thisYm} pick={{ ym, maxYm: thisYm, onPick: setYm }} />
+        )}
+      </Header>
       <Rise>
         <View style={{ flex: 1, padding: 12, paddingBottom: Math.max(insets.bottom, 12) + 4 }}>
           <View style={st.sheet}>
@@ -181,18 +188,13 @@ export default function Table({ ym, remote }: { ym: string; remote?: Remote }) {
                         <Pressable
                           key={d}
                           disabled={!late}
-                          onPress={() => setLateOpen(lateOpen === d ? null : d)}
+                          onPress={() => setLateOpen(d)}
                           accessibilityRole={late ? 'button' : undefined}
                           accessibilityLabel={late ? bn(i + 1) + ' তারিখের রিপোর্ট পরে পূরণ হয়েছে, দেখতে চাপুন' : undefined}
                           style={[st.cell, st.dateCell, { width: DATE_W }, late && st.lateCell]}
                         >
                           <Text style={st.dateText}>{bn(i + 1)}</Text>
                           {late ? <View style={st.lateDot} /> : null}
-                          {late && lateOpen === d ? (
-                            <View style={st.lateTip} pointerEvents="none">
-                              <Text style={st.lateTipText}>{bn(i + 1)} → {bnDay(late)} তারিখে পূরণ</Text>
-                            </View>
-                          ) : null}
                         </Pressable>
                       );
                     }
@@ -266,16 +268,44 @@ export default function Table({ ym, remote }: { ym: string; remote?: Remote }) {
           </View>
         </View>
       </Rise>
+      <LateDialog date={lateOpen} filled={lateOpen ? lateOf(days[lateOpen], lateOpen) : null} onClose={() => setLateOpen(null)} />
     </View>
   );
 }
 
+/** দেরিতে পূরণ হওয়া দিনের বিস্তারিত: কোন তারিখের রিপোর্ট, কবে পূরণ, কত দিন পরে */
+function LateDialog({ date, filled, onClose }: { date: string | null; filled: string | null; onClose: () => void }) {
+  const gap = date && filled ? Math.round((parseDate(filled).getTime() - parseDate(date).getTime()) / 864e5) : 0;
+  return (
+    <Dialog visible={!!date && !!filled} onClose={onClose} title="পরে পূরণ করা রিপোর্ট">
+      {date && filled ? (
+        <View style={{ gap: 12 }}>
+          <View style={st.lateFlow}>
+            <View style={st.lateBox}>
+              <Text style={st.lateLabel}>রিপোর্টের তারিখ</Text>
+              <Text style={st.lateDate}>{longDate(date)}</Text>
+            </View>
+            <Icon name="right" size={20} width={2.4} color="#7C3AED" />
+            <View style={[st.lateBox, { backgroundColor: '#F1EAFE', borderColor: '#D9C8FB' }]}>
+              <Text style={st.lateLabel}>পূরণ করা হয়েছে</Text>
+              <Text style={[st.lateDate, { color: '#5B21B6' }]}>{longDate(filled)}</Text>
+            </View>
+          </View>
+          <Text style={[s.muted, { textAlign: 'center' }]}>{bn(gap)} দিন পরে পূরণ করা হয়েছে</Text>
+        </View>
+      ) : null}
+    </Dialog>
+  );
+}
+
 const st = StyleSheet.create({
+  lateFlow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  lateBox: { flex: 1, gap: 4, padding: 12, borderRadius: 14, backgroundColor: C.ground, borderWidth: 1, borderColor: C.line },
+  lateLabel: { fontFamily: F.b5, fontSize: 12, color: C.muted },
+  lateDate: { fontFamily: F.h6, fontSize: 15, lineHeight: 22, color: C.navy },
   lateCell: { backgroundColor: '#F1EAFE' },
   lateRow: { backgroundColor: '#FAF6FF' },
   lateDot: { position: 'absolute', top: 5, right: 6, width: 6, height: 6, borderRadius: 3, backgroundColor: '#8B5CF6' },
-  lateTip: { position: 'absolute', left: DATE_W - 6, top: 4, height: H - 8, paddingHorizontal: 10, borderRadius: 10, backgroundColor: '#5B21B6', justifyContent: 'center', elevation: 6, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 6 },
-  lateTipText: { fontFamily: F.b6, fontSize: 12, color: C.white },
   sheet: { flex: 1, backgroundColor: C.white, borderRadius: 16, overflow: 'hidden', borderWidth: 1, borderColor: C.line },
   topBar: { flexDirection: 'row', zIndex: 2, elevation: 3, backgroundColor: C.white, shadowColor: C.navy, shadowOpacity: 0.12, shadowRadius: 6, shadowOffset: { width: 0, height: 3 } },
   cell: { width: W, height: H, alignItems: 'center', justifyContent: 'center', borderRightWidth: 1, borderBottomWidth: 1, borderColor: C.lineSoft, paddingHorizontal: 4 },

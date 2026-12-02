@@ -14,16 +14,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
@@ -34,12 +34,32 @@ jobs:
       - name: Typecheck
         run: npx tsc --noEmit
 
-      # পুশ নোটিফিকেশন (ঐচ্ছিক): GOOGLE_SERVICES_JSON = google-services.json ফাইলের base64, EAS_PROJECT_ID = Expo প্রজেক্ট id
+      # পুশ নোটিফিকেশন (ঐচ্ছিক): GOOGLE_SERVICES_JSON = google-services.json ফাইলের পুরো লেখা (সরাসরি পেস্ট) অথবা তার base64,
+      # EAS_PROJECT_ID = Expo প্রজেক্ট id
       - name: Add push notification config
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          EAS_PROJECT_ID: ${{ secrets.EAS_PROJECT_ID }}
         run: |
-          if [ -n "$GOOGLE_SERVICES_JSON" ]; then echo "$GOOGLE_SERVICES_JSON" | base64 -d > google-services.json; fi
+          if [ -z "$GOOGLE_SERVICES_JSON" ]; then echo "::warning::GOOGLE_SERVICES_JSON নেই — পুশ নোটিফিকেশন ছাড়া APK হবে"; exit 0; fi
+          if printf '%s' "$GOOGLE_SERVICES_JSON" | head -c 20 | grep -q '{'; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > google-services.json
+          else
+            printf '%s' "$GOOGLE_SERVICES_JSON" | base64 -d > google-services.json
+          fi
+          python3 - <<'PY'
+          import json, sys
+          try:
+              d = json.load(open('google-services.json'))
+          except Exception:
+              print('::error::GOOGLE_SERVICES_JSON ঠিক নয় — google-services.json ফাইলের পুরো লেখা কপি করে আবার বসান'); sys.exit(1)
+          pk = json.load(open('app.json'))['expo']['android']['package']
+          names = [c.get('client_info', {}).get('android_client_info', {}).get('package_name') for c in d.get('client', [])]
+          if pk not in names:
+              print(f'::error::Firebase-এ Android অ্যাপের package নাম {pk} হতে হবে (এখন আছে: {names})'); sys.exit(1)
+          print('google-services.json ঠিক আছে:', pk)
+          PY
+          if [ -z "$EAS_PROJECT_ID" ]; then echo "::warning::EAS_PROJECT_ID নেই — পুশ নোটিফিকেশন চলবে না"; fi
 
       - name: Generate the Android project
         env:
@@ -77,7 +97,7 @@ jobs:
       # এমন APK তৈরি হলে এখানেই বিল্ড থামে, ফোনে যায় না।
       - name: Check the APK will not crash on start (WorkManager kept)
         run: |
-          APK=$(ls android/app/build/outputs/apk/release/*.apk | head -1)
+          APK=$(ls android/app/build/outputs/apk/release/*arm64*.apk android/app/build/outputs/apk/release/*.apk 2>/dev/null | head -1)
           DEXDUMP=$(ls "$ANDROID_HOME"/build-tools/*/dexdump 2>/dev/null | sort -V | tail -1)
           if [ -z "$DEXDUMP" ]; then echo "::warning::dexdump not found; skipped the startup check"; exit 0; fi
           rm -rf "$RUNNER_TEMP/dex" && mkdir -p "$RUNNER_TEMP/dex"
@@ -91,11 +111,28 @@ jobs:
           done
           echo "OK: WorkManager constructors are kept"
 
+      # প্রতিটি প্রসেসরের আলাদা ছোট APK: arm64 = প্রায় সব ফোন (এটাই দিন), armv7 = খুব পুরনো ফোন
+      - name: Name the APKs and show their size
+        run: |
+          V=$(node -p "require('./app.json').expo.version")
+          cd android/app/build/outputs/apk/release
+          for f in *.apk; do
+            case "$f" in
+              *arm64-v8a*) n="report-app-$V-arm64.apk" ;;
+              *armeabi-v7a*) n="report-app-$V-armv7-old-phones.apk" ;;
+              *) n="report-app-$V.apk" ;;
+            esac
+            [ "$f" = "$n" ] || mv "$f" "$n"
+          done
+          ls -lh *.apk
+          echo "### APK" >> "$GITHUB_STEP_SUMMARY"
+          ls -lh *.apk | awk '{print "- " $9 " — " $5}' >> "$GITHUB_STEP_SUMMARY"
+
       - name: Remove the keystore and Firebase config from the runner
         if: always()
         run: rm -f "$RUNNER_TEMP/release.jks" google-services.json
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: ${{ steps.signing.outputs.name }}
           path: android/app/build/outputs/apk/release/*.apk

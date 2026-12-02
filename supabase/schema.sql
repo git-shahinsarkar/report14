@@ -2389,3 +2389,380 @@ begin
 end $$;
 drop trigger if exists reports_repush on public.reports;
 create trigger reports_repush before update of sent_at on public.reports for each row execute function public.reports_repush();
+
+-- =====================================================================
+-- ---------- ১৩. অ্যাপ আপডেট (ধাপে ধাপে মনে করানো ও জোর), কে কোন সংস্করণে, মতামত/বাগ রিপোর্ট, ব্যবহারকারীর হিসাব,
+--                ডিজিটাল পণ্য ও শপের পুরো পর্দার ব্যানার ----------
+-- =====================================================================
+
+-- ---- অ্যাপ আপডেটের সেটিং: at = প্রকাশের সময়, remind = কত নম্বর দিনে মনে করাবে (যেমন [1, 3]), force = যত নম্বর দিন থেকে
+--      আপডেট ছাড়া অ্যাপ চলবে না (০ = কখনো নয়)। সব অ্যাডমিন প্যানেল থেকে।
+create or replace function public.app_update_ok(j jsonb) returns boolean
+language sql immutable set search_path = public, pg_temp as $$
+  select jsonb_typeof(j) = 'object' and length(j::text) <= 3000
+     and (not j ? 'latest' or coalesce(j->>'latest', '') ~ '^\d{1,3}(\.\d{1,3}){0,2}$')
+     and (coalesce(j->>'min', '') = '' or (j->>'min') ~ '^\d{1,3}(\.\d{1,3}){0,2}$')
+     and (coalesce(j->>'android', '') = '' or public.is_https(j->>'android'))
+     and (coalesce(j->>'ios', '') = '' or public.is_https(j->>'ios'))
+     and length(coalesce(j->>'notes', '')) <= 500
+     and (not j ? 'at' or (jsonb_typeof(j->'at') = 'string' and length(j->>'at') <= 40))
+     and (not j ? 'force' or (jsonb_typeof(j->'force') = 'number' and (j->>'force')::numeric between 0 and 90))
+     and (not j ? 'remind' or (jsonb_typeof(j->'remind') = 'array' and jsonb_array_length(j->'remind') <= 10
+          and not exists (select 1 from jsonb_array_elements(j->'remind') d where jsonb_typeof(d) <> 'number' or (d #>> '{}')::numeric not between 1 and 60)));
+$$;
+
+-- ---- কোন ফোনে কোন সংস্করণ চলছে (অ্যাপ দিনে একবার জানায়) ----
+create table if not exists public.app_seen (
+  user_id uuid primary key references auth.users on delete cascade,
+  version text not null check (version ~ '^\d{1,3}(\.\d{1,3}){0,2}$'),
+  platform text not null default 'android' check (platform in ('android', 'ios')),
+  first_seen timestamptz not null default now(),
+  last_seen timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists app_seen_version on public.app_seen (version);
+alter table public.app_seen enable row level security;
+revoke all on table public.app_seen from public, anon, authenticated;
+
+create or replace function public.app_seen_ping(p_version text, p_platform text) returns void
+language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if auth.uid() is null then raise exception 'login required'; end if;
+  perform rate_hit('app_seen', 20, interval '1 day');
+  if coalesce(p_version, '') !~ '^\d{1,3}(\.\d{1,3}){0,2}$' or p_platform not in ('android', 'ios') then raise exception 'bad input'; end if;
+  insert into app_seen (user_id, version, platform) values (auth.uid(), p_version, p_platform)
+  on conflict (user_id) do update set
+    updated_at = case when app_seen.version is distinct from excluded.version then now() else app_seen.updated_at end,
+    version = excluded.version, platform = excluded.platform, last_seen = now();
+end $$;
+revoke execute on function public.app_seen_ping(text, text) from public, anon;
+grant execute on function public.app_seen_ping(text, text) to authenticated;
+
+-- ---- প্রতিটি সংস্করণ প্রকাশের খাতা (অ্যাডমিন প্যানেলের "আপডেটের ইতিহাস") ----
+create table if not exists public.app_releases (
+  id uuid primary key default gen_random_uuid(),
+  version text not null check (version ~ '^\d{1,3}(\.\d{1,3}){0,2}$'),
+  min text not null default '' check (min = '' or min ~ '^\d{1,3}(\.\d{1,3}){0,2}$'),
+  notes text not null default '' check (length(notes) <= 500),
+  remind int[] not null default '{1,3}',
+  force int not null default 5 check (force between 0 and 90),
+  pushed boolean not null default false,
+  created_by uuid references auth.users on delete set null,
+  created_at timestamptz not null default now()
+);
+create index if not exists app_releases_new on public.app_releases (created_at desc);
+alter table public.app_releases enable row level security;
+drop policy if exists "releases: admin read" on public.app_releases;
+create policy "releases: admin read" on public.app_releases for select to authenticated using (public.is_shop_admin());
+drop policy if exists "releases: admin add" on public.app_releases;
+create policy "releases: admin add" on public.app_releases for insert to authenticated with check (public.is_shop_admin());
+drop policy if exists "releases: admin edit" on public.app_releases;
+create policy "releases: admin edit" on public.app_releases for update to authenticated using (public.is_shop_admin()) with check (public.is_shop_admin());
+revoke all on table public.app_releases from public, anon, authenticated;
+grant select, insert, update (pushed) on table public.app_releases to authenticated;
+
+-- ---- মতামত, বাগ রিপোর্ট ও ফিচারের অনুরোধ ----
+create table if not exists public.app_feedback (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid references auth.users on delete set null,
+  kind text not null check (kind in ('bug', 'feature', 'idea')),
+  message text not null check (length(btrim(message)) between 10 and 1500),
+  version text not null default '' check (length(version) <= 12),
+  platform text not null default '' check (platform in ('', 'android', 'ios')),
+  status text not null default 'new' check (status in ('new', 'seen', 'done')),
+  reply text not null default '' check (length(reply) <= 1000),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists app_feedback_new on public.app_feedback (created_at desc);
+create index if not exists app_feedback_user on public.app_feedback (user_id);
+alter table public.app_feedback enable row level security;
+drop policy if exists "feedback: admin read" on public.app_feedback;
+create policy "feedback: admin read" on public.app_feedback for select to authenticated using (public.is_shop_admin());
+drop policy if exists "feedback: admin edit" on public.app_feedback;
+create policy "feedback: admin edit" on public.app_feedback for update to authenticated using (public.is_shop_admin()) with check (public.is_shop_admin());
+drop policy if exists "feedback: admin delete" on public.app_feedback;
+create policy "feedback: admin delete" on public.app_feedback for delete to authenticated using (public.is_shop_admin());
+revoke all on table public.app_feedback from public, anon, authenticated;
+grant select, delete, update (status, reply, updated_at) on table public.app_feedback to authenticated;
+
+create or replace function public.feedback_send(p_kind text, p_message text, p_version text, p_platform text) returns uuid
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  fid uuid;
+begin
+  if auth.uid() is null then raise exception 'login required'; end if;
+  perform rate_hit('feedback', 10, interval '1 day');
+  if p_kind not in ('bug', 'feature', 'idea') or length(btrim(coalesce(p_message, ''))) not between 10 and 1500 then raise exception 'bad input'; end if;
+  insert into app_feedback (user_id, kind, message, version, platform)
+  values (auth.uid(), p_kind, btrim(p_message), left(coalesce(p_version, ''), 12), case when p_platform in ('android', 'ios') then p_platform else '' end)
+  returning id into fid;
+  return fid;
+end $$;
+create or replace function public.feedback_mine() returns jsonb
+language sql security definer stable set search_path = public, pg_temp as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', f.id, 'kind', f.kind, 'message', f.message, 'status', f.status, 'reply', f.reply, 'created_at', f.created_at)
+    order by f.created_at desc), '[]'::jsonb)
+  from (select * from app_feedback x where x.user_id = auth.uid() order by x.created_at desc limit 30) f;
+$$;
+revoke execute on function public.feedback_send(text, text, text, text), public.feedback_mine() from public, anon;
+grant execute on function public.feedback_send(text, text, text, text), public.feedback_mine() to authenticated;
+
+-- অ্যাডমিনের জন্য মতামতের তালিকা (পাঠানোর নাম ও পরিচয় কোডসহ)
+create or replace function public.admin_feedback(p_status text default null) returns jsonb
+language plpgsql security definer stable set search_path = public, pg_temp as $$
+begin
+  if not public.is_shop_admin() then raise exception 'not admin'; end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('id', f.id, 'kind', f.kind, 'message', f.message, 'status', f.status, 'reply', f.reply,
+      'version', f.version, 'platform', f.platform, 'created_at', f.created_at, 'name', coalesce(p.name, ''), 'code', coalesce(p.code, ''),
+      'email', coalesce(u.email, '')) order by f.created_at desc)
+    from (select * from app_feedback x where p_status is null or x.status = p_status order by x.created_at desc limit 300) f
+    left join profiles p on p.id = f.user_id
+    left join auth.users u on u.id = f.user_id), '[]'::jsonb);
+end $$;
+revoke execute on function public.admin_feedback(text) from public, anon;
+grant execute on function public.admin_feedback(text) to authenticated;
+
+-- ---- ব্যবহারকারীর হিসাব: মোট অ্যাকাউন্ট, নতুন, সক্রিয়, কোন সংস্করণে কতজন, সাম্প্রতিক ব্যবহারকারী ----
+create or replace function public.admin_user_stats() returns jsonb
+language plpgsql security definer stable set search_path = public, pg_temp as $$
+declare
+  d0 timestamptz := (date_trunc('day', now() at time zone 'Asia/Dhaka')) at time zone 'Asia/Dhaka';
+  latest text;
+begin
+  if not public.is_shop_admin() then raise exception 'not admin'; end if;
+  select app_update->>'latest' into latest from app_config where id = 1;
+  return jsonb_build_object(
+    'accounts', (select count(*) from auth.users),
+    'profiles', (select count(*) from profiles),
+    'new_today', (select count(*) from auth.users where created_at >= d0),
+    'new_7', (select count(*) from auth.users where created_at >= now() - interval '7 days'),
+    'new_30', (select count(*) from auth.users where created_at >= now() - interval '30 days'),
+    'active_today', (select count(*) from app_seen where last_seen >= d0),
+    'active_7', (select count(*) from app_seen where last_seen >= now() - interval '7 days'),
+    'active_30', (select count(*) from app_seen where last_seen >= now() - interval '30 days'),
+    'push_devices', (select count(*) from push_tokens where enabled),
+    'latest', coalesce(latest, ''),
+    'versions', coalesce((select jsonb_agg(jsonb_build_object('version', version, 'n', n) order by n desc)
+      from (select version, count(*) n from app_seen group by version) v), '[]'::jsonb),
+    'platforms', coalesce((select jsonb_object_agg(platform, n) from (select platform, count(*) n from app_seen group by platform) p), '{}'::jsonb),
+    'daily', coalesce((
+      select jsonb_agg(jsonb_build_object('day', g.day::date, 'new', coalesce(a.n, 0)) order by g.day)
+      from generate_series((now() at time zone 'Asia/Dhaka')::date - 29, (now() at time zone 'Asia/Dhaka')::date, interval '1 day') g(day)
+      left join (select (created_at at time zone 'Asia/Dhaka')::date d, count(*) n from auth.users where created_at >= d0 - interval '30 days' group by 1) a
+        on a.d = g.day::date), '[]'::jsonb),
+    'recent', coalesce((
+      select jsonb_agg(jsonb_build_object('name', coalesce(p.name, ''), 'code', coalesce(p.code, ''), 'email', u.email, 'joined', u.created_at,
+        'last_sign_in', u.last_sign_in_at, 'version', s.version, 'platform', s.platform, 'last_seen', s.last_seen) order by u.created_at desc)
+      from (select * from auth.users order by created_at desc limit 200) u
+      left join profiles p on p.id = u.id
+      left join app_seen s on s.user_id = u.id), '[]'::jsonb)
+  );
+end $$;
+revoke execute on function public.admin_user_stats() from public, anon;
+grant execute on function public.admin_user_stats() to authenticated;
+
+-- ---- পুশ: আপডেটের নোটিফিকেশন (চাপলে অ্যাপের "অ্যাপ আপডেট" পাতা), শুধু পুরনো সংস্করণের ফোনে পাঠানো যায় ----
+alter table public.push_messages drop constraint if exists push_messages_action_check;
+alter table public.push_messages add constraint push_messages_action_check check (action in ('none', 'shop', 'product', 'category', 'url', 'donate', 'update'));
+alter table public.push_messages drop constraint if exists push_messages_audience_check;
+alter table public.push_messages add constraint push_messages_audience_check check (audience in ('all', 'test', 'outdated'));
+
+-- ---- ডিজিটাল পণ্য: ডেলিভারি নেই; কেনার পর (পেমেন্ট হলে বা অ্যাডমিন "ডেলিভারি হয়েছে" করলে) গোপন লিংক পাওয়া যায় ----
+alter table public.shop_products add column if not exists kind text not null default 'physical';
+alter table public.shop_products drop constraint if exists shop_products_kind_check;
+alter table public.shop_products add constraint shop_products_kind_check check (kind in ('physical', 'digital'));
+create table if not exists public.shop_digital (
+  product_id uuid primary key references public.shop_products on delete cascade,
+  url text not null check (public.is_https(url) and length(url) <= 1000),
+  note text not null default '' check (length(note) <= 300),
+  updated_at timestamptz not null default now()
+);
+alter table public.shop_digital enable row level security;
+drop policy if exists "digital: admin all" on public.shop_digital;
+create policy "digital: admin all" on public.shop_digital for all to authenticated using (public.is_shop_admin()) with check (public.is_shop_admin());
+revoke all on table public.shop_digital from public, anon, authenticated;
+grant select, insert, update, delete on table public.shop_digital to authenticated;
+
+create or replace function public.shop_my_digital(p_code text) returns jsonb
+language plpgsql security definer stable set search_path = public, pg_temp as $$
+declare
+  o shop_orders%rowtype;
+begin
+  if auth.uid() is null then raise exception 'login required'; end if;
+  select * into o from shop_orders where code = upper(btrim(coalesce(p_code, ''))) and user_id = auth.uid();
+  if not found or o.status = 'cancelled' or not (o.pay_status = 'paid' or o.status = 'delivered') then return '[]'::jsonb; end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('title', i.title, 'url', d.url, 'note', d.note))
+    from (select distinct product_id, title from shop_order_items where order_id = o.id) i
+    join shop_products p on p.id = i.product_id and p.kind = 'digital'
+    join shop_digital d on d.product_id = i.product_id), '[]'::jsonb);
+end $$;
+revoke execute on function public.shop_my_digital(text) from public, anon;
+grant execute on function public.shop_my_digital(text) to authenticated;
+
+-- অর্ডার দেওয়া (ডিজিটাল পণ্যসহ): শুধু ডিজিটাল পণ্য হলে ঠিকানা ও ডেলিভারি এলাকা লাগে না, চার্জ ০; ডিজিটালের স্টক কমে না
+create or replace function public.place_order(
+  p_items jsonb, p_name text, p_phone text, p_address text, p_city text, p_area text, p_note text, p_payment text default 'cod'
+) returns text
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  cfg app_config%rowtype;
+  zone jsonb;
+  it record;
+  prod shop_products%rowtype;
+  var shop_variants%rowtype;
+  sub numeric(12, 2) := 0;
+  fee numeric(12, 2) := 0;
+  oid uuid;
+  ocode text;
+  n int;
+  v_phone text := regexp_replace(regexp_replace(coalesce(p_phone, ''), '[\s-]', '', 'g'), '^(\+?880)', '0');
+  zones jsonb;
+  physical boolean;
+begin
+  perform rate_hit('order', 10, interval '1 day');
+  if v_phone !~ '^01[3-9][0-9]{8}$' then raise exception 'bad phone'; end if;
+  if p_items is null or jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) not between 1 and 30 then raise exception 'bad input'; end if;
+  -- কোনো সাধারণ (ডেলিভারির) পণ্য আছে কি না
+  select exists (
+    select 1 from jsonb_array_elements(p_items) e join shop_products p on p.id::text = e->>'id'
+    where jsonb_typeof(e) = 'object' and p.kind <> 'digital') into physical;
+  if length(btrim(coalesce(p_name, ''))) not between 2 and 80
+     or (physical and length(btrim(coalesce(p_address, ''))) not between 5 and 300)
+     or length(coalesce(p_address, '')) > 300 or length(coalesce(p_city, '')) > 60 or length(coalesce(p_note, '')) > 300 then
+    raise exception 'bad input';
+  end if;
+  select * into cfg from app_config where id = 1;
+  if coalesce(p_payment, '') not in ('cod', 'eps')
+     or (p_payment = 'cod' and coalesce((cfg.payments->>'cod')::boolean, true) = false)
+     or (p_payment = 'eps' and coalesce((cfg.payments->>'eps')::boolean, false) = false) then
+    raise exception 'bad payment';
+  end if;
+  if physical then
+    zones := case when jsonb_array_length(coalesce(cfg.delivery_zones, '[]'::jsonb)) > 0 then cfg.delivery_zones
+      else jsonb_build_array(jsonb_build_object('id', 'inside', 'name', 'ঢাকার ভেতরে', 'fee', cfg.delivery_inside), jsonb_build_object('id', 'outside', 'name', 'ঢাকার বাইরে', 'fee', cfg.delivery_outside)) end;
+    select z into zone from jsonb_array_elements(zones) z where z->>'id' = coalesce(p_area, '') limit 1;
+    if zone is null then raise exception 'bad zone'; end if;
+  else
+    zone := jsonb_build_object('id', 'digital', 'name', 'ডিজিটাল', 'fee', 0);
+  end if;
+  select count(*) into n from shop_orders o where o.user_id = auth.uid() and o.status = 'pending';
+  if n >= 5 then raise exception 'too many open'; end if;
+
+  loop
+    ocode := 'HS' || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 8));
+    exit when not exists (select 1 from shop_orders o where o.code = ocode);
+  end loop;
+  insert into shop_orders (code, user_id, name, phone, address, city, area, area_name, note, payment, pay_status, subtotal, delivery, total, history)
+  values (ocode, auth.uid(), btrim(p_name), v_phone, btrim(coalesce(p_address, '')), btrim(coalesce(p_city, '')), zone->>'id', zone->>'name', btrim(coalesce(p_note, '')),
+          p_payment, 'unpaid', 0, 0, 0, jsonb_build_array(jsonb_build_object('s', 'pending', 'at', now())))
+  returning id into oid;
+
+  for it in
+    select (e->>'id')::uuid as pid, nullif(e->>'variant', '')::uuid as vid, sum((e->>'qty')::int) as qty
+    from jsonb_array_elements(p_items) e
+    where jsonb_typeof(e) = 'object' and (e->>'id') ~ '^[0-9a-f-]{36}$' and (e->>'qty') ~ '^[0-9]{1,2}$'
+      and (coalesce(e->>'variant', '') = '' or (e->>'variant') ~ '^[0-9a-f-]{36}$')
+    group by 1, 2
+  loop
+    if it.qty < 1 or it.qty > 20 then raise exception 'bad qty'; end if;
+    select * into prod from shop_products p where p.id = it.pid and p.active;
+    if not found then raise exception 'unavailable'; end if;
+    if prod.kind = 'digital' then
+      -- ডিজিটাল: একটিই যথেষ্ট, স্টক নেই
+      if it.vid is not null then raise exception 'unavailable'; end if;
+      update shop_products set sold = sold + 1 where id = prod.id;
+      insert into shop_order_items (order_id, product_id, title, image, price, qty) values (oid, prod.id, prod.title, prod.images[1], prod.price, 1);
+      sub := sub + prod.price;
+    elsif exists (select 1 from shop_variants v where v.product_id = prod.id) then
+      if it.vid is null then raise exception 'pick variant'; end if;
+      select * into var from shop_variants v where v.id = it.vid and v.product_id = prod.id and v.active for update;
+      if not found then raise exception 'unavailable'; end if;
+      if var.stock < it.qty then raise exception 'out of stock'; end if;
+      update shop_variants set stock = stock - it.qty, sold = sold + it.qty where id = var.id;
+      update shop_products set sold = sold + it.qty where id = prod.id;
+      insert into shop_order_items (order_id, product_id, variant_id, variant, title, image, price, qty)
+      values (oid, prod.id, var.id, array_to_string(var.combo, ' / '), prod.title, coalesce(var.image, prod.images[1]), var.price, it.qty);
+      sub := sub + var.price * it.qty;
+    else
+      if it.vid is not null then raise exception 'unavailable'; end if;
+      perform 1 from shop_products p where p.id = prod.id for update;
+      select * into prod from shop_products p where p.id = it.pid;
+      if prod.stock < it.qty then raise exception 'out of stock'; end if;
+      update shop_products set stock = stock - it.qty, sold = sold + it.qty where id = prod.id;
+      insert into shop_order_items (order_id, product_id, title, image, price, qty)
+      values (oid, prod.id, prod.title, prod.images[1], prod.price, it.qty);
+      sub := sub + prod.price * it.qty;
+    end if;
+  end loop;
+  if sub = 0 then raise exception 'bad input'; end if;
+
+  if physical then
+    fee := (zone->>'fee')::numeric;
+    if cfg.free_delivery_over > 0 and sub >= cfg.free_delivery_over then fee := 0; end if;
+  end if;
+  update shop_orders set subtotal = sub, delivery = fee, total = sub + fee where id = oid;
+  return ocode;
+end $$;
+revoke execute on function public.place_order(jsonb, text, text, text, text, text, text, text) from public, anon;
+grant execute on function public.place_order(jsonb, text, text, text, text, text, text, text) to authenticated;
+
+-- বাতিলে স্টক ফেরত: ডিজিটাল পণ্যের স্টক ছোঁয়া হয় না
+create or replace function public.shop_restock(p_order uuid) returns void
+language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  update shop_variants v set stock = v.stock + i.qty, sold = greatest(v.sold - i.qty, 0)
+    from shop_order_items i where i.order_id = p_order and i.variant_id is not null and v.id = i.variant_id;
+  update shop_products p set stock = p.stock + x.qty, sold = greatest(p.sold - x.qty, 0)
+    from (select product_id, sum(qty) qty from shop_order_items where order_id = p_order and variant_id is null group by 1) x
+    where p.id = x.product_id and p.kind <> 'digital';
+  update shop_products p set sold = greatest(p.sold - x.qty, 0)
+    from (select product_id, sum(qty) qty from shop_order_items where order_id = p_order and (variant_id is not null) group by 1) x where p.id = x.product_id;
+  update shop_products p set sold = greatest(p.sold - x.qty, 0)
+    from (select product_id, sum(qty) qty from shop_order_items where order_id = p_order and variant_id is null group by 1) x
+    where p.id = x.product_id and p.kind = 'digital';
+end $$;
+revoke execute on function public.shop_restock(uuid) from public, anon, authenticated;
+
+-- ---- শপের সাজ: পুরো পর্দার ব্যানার (popup) যোগ ----
+create or replace function public.shop_layout_ok(j jsonb) returns boolean
+language plpgsql immutable set search_path = public, pg_temp as $$
+declare
+  b jsonb;
+  x jsonb;
+begin
+  if jsonb_typeof(j) <> 'object' or length(j::text) > 20000 then return false; end if;
+  if j ? 'tagline' and (jsonb_typeof(j->'tagline') <> 'string' or length(j->>'tagline') > 60) then return false; end if;
+  if j ? 'banners' then
+    if jsonb_typeof(j->'banners') <> 'array' or jsonb_array_length(j->'banners') > 8 then return false; end if;
+    for b in select * from jsonb_array_elements(j->'banners') loop
+      if jsonb_typeof(b) <> 'object' or not public.is_https(b->>'image') or length(coalesce(b->>'title', '')) > 80 or length(coalesce(b->>'sub', '')) > 120
+         or coalesce(b->>'action', 'none') not in ('none', 'shop', 'product', 'category', 'url', 'list') or length(coalesce(b->>'target', '')) > 600
+         or (b->>'action' = 'url' and not public.is_https(b->>'target')) then
+        return false;
+      end if;
+    end loop;
+  end if;
+  if j ? 'popup' then
+    b := j->'popup';
+    if jsonb_typeof(b) <> 'object' or length(b::text) > 2000 then return false; end if;
+    if coalesce((b->>'on')::boolean, false) and (not public.is_https(b->>'image')
+       or length(coalesce(b->>'title', '')) > 80 or length(coalesce(b->>'sub', '')) > 120
+       or coalesce(b->>'action', 'none') not in ('none', 'shop', 'product', 'category', 'url', 'list') or length(coalesce(b->>'target', '')) > 600
+       or (b->>'action' = 'url' and not public.is_https(b->>'target'))
+       or coalesce(b->>'every', 'day') not in ('day', 'open', 'once')) then
+      return false;
+    end if;
+  end if;
+  if j ? 'sections' then
+    if jsonb_typeof(j->'sections') <> 'array' or jsonb_array_length(j->'sections') > 10 then return false; end if;
+    for x in select * from jsonb_array_elements(j->'sections') loop
+      if jsonb_typeof(x) <> 'object' or coalesce(x->>'id', '') not in ('banners', 'categories', 'offers', 'popular', 'featured', 'new')
+         or length(coalesce(x->>'title', '')) > 40 or length(coalesce(x->>'sub', '')) > 60 then
+        return false;
+      end if;
+    end loop;
+  end if;
+  return true;
+end $$;

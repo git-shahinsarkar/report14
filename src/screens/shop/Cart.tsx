@@ -205,12 +205,14 @@ export function Checkout() {
     if (!methods.includes(pay) && methods[0]) setPay(methods[0]);
   }, [zones, methods.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const zone = zones.find((z) => z.id === ship.area);
+  // শুধু ডিজিটাল পণ্য হলে ঠিকানা ও ডেলিভারি লাগে না
+  const digitalOnly = lines.length > 0 && lines.every((l) => l.digital);
+  const zone = digitalOnly ? undefined : zones.find((z) => z.id === ship.area);
   const subtotal = lines.reduce((a, l) => a + priceOf(l, live) * l.qty, 0);
-  const delivery = fee(subtotal, zone, remote);
+  const delivery = digitalOnly ? 0 : fee(subtotal, zone, remote);
   const total = subtotal + delivery;
-  const bad = { name: ship.name.trim().length < 2, phone: !phoneOk(ship.phone), address: ship.address.trim().length < 5 };
-  const invalid = bad.name || bad.phone || bad.address || !zone;
+  const bad = { name: ship.name.trim().length < 2, phone: !phoneOk(ship.phone), address: !digitalOnly && ship.address.trim().length < 5 };
+  const invalid = bad.name || bad.phone || bad.address || (!digitalOnly && !zone);
   const addressDone = !bad.name && !bad.phone && !bad.address;
 
   const submit = async () => {
@@ -220,8 +222,8 @@ export function Checkout() {
     setBusy('অর্ডার পাঠানো হচ্ছে…');
     let code = '';
     try {
-      code = await placeOrder(lines, ship, note, pay);
-      if (remember) await saveShip({ ...ship, name: ship.name.trim(), address: ship.address.trim(), city: ship.city.trim() });
+      code = await placeOrder(lines, digitalOnly ? { ...ship, address: '', city: '', area: '' } : { ...ship, city: '' }, note, pay);
+      if (remember && !digitalOnly) await saveShip({ ...ship, name: ship.name.trim(), address: ship.address.trim(), city: '' });
       clearCart();
     } catch (e) {
       setError((e as Error).message);
@@ -251,8 +253,8 @@ export function Checkout() {
         <ScrollView contentContainerStyle={[s.body, { paddingHorizontal: SHOP_PAD }]} keyboardShouldPersistTaps="handled">
           {canOrder === false ? <Notice tone="info" icon="lock" text="অর্ডার করতে আগে Google দিয়ে লগইন করুন (সেটিং → অ্যাকাউন্ট)।" /> : null}
           <View style={st.progress}>
-            {['ঠিকানা', 'ডেলিভারি', 'পেমেন্ট'].map((t, i) => {
-              const done = [addressDone, !!zone, !!pay][i];
+            {(digitalOnly ? ['তথ্য', 'ডিজিটাল', 'পেমেন্ট'] : ['ঠিকানা', 'ডেলিভারি', 'পেমেন্ট']).map((t, i) => {
+              const done = [addressDone, digitalOnly || !!zone, !!pay][i];
               return (
                 <React.Fragment key={t}>
                   {i ? <View style={[st.progLine, done && { backgroundColor: '#16A34A' }]} /> : null}
@@ -268,17 +270,26 @@ export function Checkout() {
           </View>
 
           <Card style={{ gap: 12 }}>
-            <Step n={1} icon="pin" title="ডেলিভারির ঠিকানা" done={addressDone} />
+            <Step n={1} icon={digitalOnly ? 'user' : 'pin'} title={digitalOnly ? 'আপনার তথ্য' : 'ডেলিভারির ঠিকানা'} done={addressDone} />
             <Field label="নাম" value={ship.name} onChange={(t) => setShip({ ...ship, name: t })} max={80} icon="user" error={tried && bad.name ? 'নাম লিখুন' : ''} />
             <Field label="মোবাইল নম্বর" value={ship.phone} onChange={(t) => setShip({ ...ship, phone: t })} max={16} keyboard="phone-pad" icon="phone" placeholder="০১XXXXXXXXX" error={tried && bad.phone ? 'সঠিক মোবাইল নম্বর দিন' : ''} />
-            <Field label="পূর্ণ ঠিকানা" value={ship.address} onChange={(t) => setShip({ ...ship, address: t })} max={300} multiline icon="pin" placeholder="বাসা/রোড, এলাকা, থানা" error={tried && bad.address ? 'পূর্ণ ঠিকানা লিখুন' : ''} />
-            <Field label="জেলা/শহর" value={ship.city} onChange={(t) => setShip({ ...ship, city: t })} max={60} icon="flag" />
-            <View style={st.switchRow}>
-              <Text style={st.switchText}>পরের বারের জন্য ঠিকানা মনে রাখুন</Text>
-              <Switch value={remember} onValueChange={setRemember} accessibilityLabel="ঠিকানা মনে রাখুন" />
-            </View>
+            {digitalOnly ? null : (
+              <>
+                <Field label="পূর্ণ ঠিকানা" value={ship.address} onChange={(t) => setShip({ ...ship, address: t })} max={300} multiline icon="pin" placeholder="বাসা/রোড, এলাকা, থানা, জেলা" error={tried && bad.address ? 'পূর্ণ ঠিকানা লিখুন' : ''} />
+                <View style={st.switchRow}>
+                  <Text style={st.switchText}>পরের বারের জন্য ঠিকানা মনে রাখুন</Text>
+                  <Switch value={remember} onValueChange={setRemember} accessibilityLabel="ঠিকানা মনে রাখুন" />
+                </View>
+              </>
+            )}
           </Card>
 
+          {digitalOnly ? (
+            <Card style={{ gap: 8 }}>
+              <Step n={2} icon="box" title="ডিজিটাল পণ্য" done />
+              <Text style={st.optSub}>কোনো ডেলিভারি চার্জ নেই। পেমেন্ট হয়ে গেলে "আমার অর্ডার" পাতায় ডাউনলোডের লিংক পাবেন।</Text>
+            </Card>
+          ) : (
           <Card style={{ gap: 10 }}>
             <Step n={2} icon="truck" title="ডেলিভারি এলাকা" done={!!zone} />
             {zones.map((z) => {
@@ -296,6 +307,7 @@ export function Checkout() {
               );
             })}
           </Card>
+          )}
 
           <Card style={{ gap: 10 }}>
             <Step n={3} icon="wallet" title="পেমেন্ট পদ্ধতি" done={!!pay} />

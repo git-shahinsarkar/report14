@@ -7,12 +7,13 @@ import { File, Paths } from 'expo-file-system';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { authConfigured, currentUser, googleLogin, signOut } from '../auth';
 import { bn, dateKey, longDate } from '../bn';
-import { loggedIn, pushProfile, useOnForeground, usePending } from '../cloud';
+import { loggedIn, pushProfile, useOnForeground } from '../cloud';
 import { DRIVE_BACKUP } from '../config';
 import { autoState, AutoState, backupNow, backupTime, driveReady, lastBackup, restoreNow, setAuto as setAutoBackup, setBackupMinute, syncAutoBackup, testDrive } from '../drive';
 import { TimeWheel } from '../timewheel';
 import { PROFILE_FIELDS } from '../forms';
 import { Icon } from '../icons';
+import { BRAND, PentagonBackdrop } from '../pentagon';
 import { useLock } from '../lock';
 import { LOGOS, useLogoId, useSetLogo } from '../logo';
 import { SettingsSection, useNav } from '../nav';
@@ -20,8 +21,8 @@ import { SIGN_FONTS, useIdentity, useMySign, useSigns } from '../sign';
 import { Doc, PROFILE_KEY, useDoc, useStore } from '../store';
 import { C, F } from '../theme';
 import { Btn, Card, Dialog, FieldGrid, Group, Header, Notice, Rise, Row, s, SignText, THEMES, useSaved, useSetTheme, useThemeId } from '../ui';
-import { useInboxMsgs } from '../orgmsg';
-import { APP_VERSION } from '../update';
+import { APP_VERSION, UpdateBody, useUpdate } from '../update';
+import { Feedback } from './Feedback';
 
 const TITLES: Record<SettingsSection, string> = {
   profile: 'প্রোফাইল সম্পাদনা',
@@ -30,6 +31,8 @@ const TITLES: Record<SettingsSection, string> = {
   theme: 'থিম',
   backup: 'Google Drive ব্যাকআপ',
   signers: 'যাঁরা সিগনেচার দিয়েছেন',
+  update: 'অ্যাপ আপডেট',
+  feedback: 'মতামত ও সমস্যা জানান',
 };
 
 /** তারিখ ও সময়, যেমন "১৬ নভেম্বর ২০২৬, ২২:৩০" */
@@ -49,7 +52,7 @@ export default function Settings({ section }: { section?: SettingsSection }) {
       <Header title={section ? TITLES[section] : 'সেটিং'} onBack={nav.back} />
       <Rise>
         <ScrollView contentContainerStyle={[s.body, pad]} keyboardShouldPersistTaps="handled">
-          {section === 'profile' ? <ProfileForm /> : section === 'sign' ? <SignForm /> : section === 'logo' ? <LogoPicker /> : section === 'theme' ? <ThemePicker /> : section === 'backup' ? <Backup /> : section === 'signers' ? <Signers /> : <Menu />}
+          {section === 'profile' ? <ProfileForm /> : section === 'sign' ? <SignForm /> : section === 'logo' ? <LogoPicker /> : section === 'theme' ? <ThemePicker /> : section === 'backup' ? <Backup /> : section === 'signers' ? <Signers /> : section === 'update' ? <UpdatePage /> : section === 'feedback' ? <Feedback /> : <Menu />}
         </ScrollView>
       </Rise>
     </View>
@@ -75,37 +78,47 @@ export function ProfileHero() {
     currentUser().then((u) => setEmail(u?.email ?? ''));
   }, []);
   const sub = [p.rank, p.duty, p.branch].filter(Boolean).join(' · ');
-  const facts = [p.inst, p.dept, p.year].filter((x) => (x ?? '').trim() !== '');
+  const facts = [p.inst, p.dept, p.year ? (/বর্ষ|year/i.test(p.year) ? p.year : p.year + ' বর্ষ') : ''].map((x) => (x ?? '').trim()).filter((x) => x !== '');
   const [qr, setQr] = useState(false);
   const [copied, setCopied] = useState(false);
   return (
     <>
-    <Pressable onPress={() => nav.go({ name: 'settings', section: 'profile' })} accessibilityRole="button" accessibilityLabel="প্রোফাইল সম্পাদনা" style={({ pressed }) => [st.hero, pressed && { opacity: 0.94, transform: [{ scale: 0.99 }] }]}>
-      <View pointerEvents="none" style={st.heroGlow} />
+    <View style={st.hero}>
+      <PentagonBackdrop />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-        <View style={st.heroAvatar}>
-          {p.photo ? <Image source={{ uri: p.photo }} accessibilityLabel="প্রোফাইলের ছবি" style={st.heroPhoto} /> : <Icon name="user" size={30} color={C.white} />}
-        </View>
-        <View style={{ flex: 1 }}>
+        <Pressable onPress={() => nav.go({ name: 'settings', section: 'profile' })} accessibilityRole="button" accessibilityLabel="প্রোফাইলের ছবি বদলান" style={st.heroRing}>
+          <View style={st.heroAvatar}>
+            {p.photo ? <Image source={{ uri: p.photo }} accessibilityLabel="প্রোফাইলের ছবি" style={st.heroPhoto} /> : <Icon name="user" size={32} color={BRAND.sub} />}
+          </View>
+        </Pressable>
+        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
           <Text style={st.heroName} numberOfLines={2}>{p.name || 'নাম লেখা হয়নি'}</Text>
           {sub ? <Text style={st.heroSub} numberOfLines={2}>{sub}</Text> : null}
-          {email ? <Text style={st.heroSub} numberOfLines={1}>{email}</Text> : null}
+          {email ? <Text style={st.heroMail} numberOfLines={1}>{email}</Text> : null}
         </View>
-        <View style={st.heroEdit}>
-          <Icon name="pen" size={16} width={2.2} color={C.white} />
-        </View>
+        <Pressable onPress={() => nav.go({ name: 'settings', section: 'profile' })} accessibilityRole="button" accessibilityLabel="প্রোফাইল সম্পাদনা" hitSlop={4} style={({ pressed }) => [st.heroEdit, pressed && { opacity: 0.8 }]}>
+          <Icon name="pen" size={17} width={2.2} color={BRAND.ink} />
+        </Pressable>
       </View>
-      {facts.length ? <Text style={st.heroFacts} numberOfLines={2}>{facts.join(' · ')}</Text> : null}
-      <Pressable onPress={() => code && setQr(true)} accessibilityRole="button" accessibilityLabel="পরিচয় কোডের QR দেখুন" style={({ pressed }) => [st.codeRow, pressed && { opacity: 0.8 }]}>
+      {facts.length ? (
+        <View style={st.heroChips}>
+          {facts.map((f, i) => (
+            <View key={i} style={st.heroChip}>
+              <Text style={st.heroChipText} numberOfLines={1}>{f}</Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
+      <Pressable onPress={() => code && setQr(true)} accessibilityRole="button" accessibilityLabel="পরিচয় কোডের QR দেখুন" style={({ pressed }) => [st.codeRow, pressed && { opacity: 0.85 }]}>
         <View style={{ flex: 1 }}>
           <Text style={st.codeLabel} numberOfLines={1}>{email ? 'স্থায়ী পরিচয় কোড · চাপলে QR' : 'পরিচয় কোড (লগইন ছাড়া, এই ফোনের)'}</Text>
           <Text style={st.code} numberOfLines={1} adjustsFontSizeToFit>{code ?? '…'}</Text>
         </View>
         <View style={st.qrChip}>
-          <Icon name="qr" size={22} color={C.navy} width={2} />
+          <Icon name="qr" size={24} color={BRAND.navy} width={2} />
         </View>
       </Pressable>
-    </Pressable>
+    </View>
     <Dialog visible={qr} onClose={() => { setQr(false); setCopied(false); }} title="আমার পরিচয় কোড">
       <View style={{ alignItems: 'center', gap: 12 }}>
         <View style={st.qrBox} accessible accessibilityLabel="পরিচয় কোডের QR">
@@ -128,13 +141,12 @@ export function SettingsList() {
   const { signers } = useSigns();
   const logoId = useLogoId();
   const themeId = useThemeId();
-  const pending = usePending();
   const [email, setEmail] = useState('');
   const [asking, setAsking] = useState(false);
   const [last, setLast] = useState<number | null>(null);
   const [auto, setAuto] = useState<AutoState | null>(null);
   const lock = useLock();
-  const msgs = useInboxMsgs();
+  const upd = useUpdate();
   const [lockNote, setLockNote] = useState('');
   const toggleLock = async (on: boolean) => setLockNote((await lock.setEnabled(on)) ?? '');
 
@@ -155,15 +167,6 @@ export function SettingsList() {
 
       <Group title="সংগঠন">
         <Row icon="tree" tint="#7C3AED" title="সাংগঠনিক কাঠামো" sub="কেন্দ্র থেকে উপশাখা: ইউনিট, দায়িত্বশীল ও জনশক্তি" onPress={() => nav.go({ name: 'org' })} />
-        <Row icon="megaphone" tint="#7C3AED" title="সাংগঠনিক বার্তা" sub={msgs.unread ? bn(msgs.unread) + 'টি নতুন বার্তা' : 'দায়িত্বশীলের নোটিশ, ছবি ও লিংক'} badge={msgs.unread} onPress={() => nav.go({ name: 'orgMessages' })} />
-        <Row
-          icon="inbox"
-          tint="#7C3AED"
-          title="রিপোর্টের ইনবক্স"
-          sub={pending > 0 ? bn(pending) + 'টি রিপোর্টে সিগনেচার বাকি' : 'পাওয়া ও পাঠানো রিপোর্ট'}
-          badge={pending}
-          onPress={() => nav.go({ name: 'inbox' })}
-        />
         <Row icon="users" tint="#7C3AED" title="যাঁরা সিগনেচার দিয়েছেন" sub={bn(Object.keys(signers).length) + ' জন'} onPress={() => nav.go({ name: 'settings', section: 'signers' })} last />
       </Group>
 
@@ -177,8 +180,16 @@ export function SettingsList() {
           title="Google Drive ব্যাকআপ"
           sub={(auto?.on ? 'প্রতিদিন ' + clock(auto.time) + '-এ নিজে থেকে · ' : '') + (last ? 'শেষ: ' + stamp(last) : 'এখনো ব্যাকআপ নেওয়া হয়নি')}
           onPress={() => nav.go({ name: 'settings', section: 'backup' })}
-          last
         />
+        <Row
+          icon="refresh"
+          tint="#0F766E"
+          title="অ্যাপ আপডেট"
+          sub={upd.due ? 'নতুন সংস্করণ ' + upd.u?.latest + ' এসেছে — চাপ দিয়ে আপডেট করুন' : 'আপনি সর্বশেষ সংস্করণে আছেন (' + APP_VERSION + ')'}
+          dot={upd.due}
+          onPress={() => nav.go({ name: 'settings', section: 'update' })}
+        />
+        <Row icon="chat" tint="#0F766E" title="মতামত ও সমস্যা জানান" sub="বাগ রিপোর্ট, নতুন ফিচার বা কোনো পরামর্শ" onPress={() => nav.go({ name: 'settings', section: 'feedback' })} last />
       </Group>
 
       <Group title="নিরাপত্তা">
@@ -375,6 +386,36 @@ function LogoPicker() {
   );
 }
 
+/** সেটিং → অ্যাপ আপডেট: নতুন সংস্করণ থাকলে সেখান থেকেই আপডেট, না থাকলে বর্তমান সংস্করণ */
+function UpdatePage() {
+  const info = useUpdate();
+  if (info.due) {
+    return (
+      <Card style={{ alignItems: 'center', overflow: 'hidden', gap: 10 }}>
+        <UpdateBody info={info} />
+      </Card>
+    );
+  }
+  return (
+    <Card style={{ alignItems: 'center', gap: 10, paddingVertical: 28 }}>
+      <View style={st.okIcon}>
+        <Icon name="check" size={30} width={2.6} color="#FFFFFF" />
+      </View>
+      <Text style={st.okTitle}>আপনি সর্বশেষ সংস্করণে আছেন</Text>
+      <Text style={s.muted}>সংস্করণ {APP_VERSION}</Text>
+      {info.u?.notes && !info.due ? (
+        <View style={st.okNotes}>
+          <Text style={[s.muted, { fontFamily: F.b6 }]}>এই সংস্করণে যা নতুন</Text>
+          {info.u.notes.split('\n').filter((l) => l.trim()).slice(0, 8).map((l, i) => (
+            <Text key={i} style={st.text}>• {l.replace(/^[-•*]\s*/, '')}</Text>
+          ))}
+        </View>
+      ) : null}
+      <Text style={[s.muted, { textAlign: 'center' }]}>নতুন সংস্করণ এলে এখানে লাল বিন্দু দেখাবে, আর ফোনে নোটিফিকেশন যাবে।</Text>
+    </Card>
+  );
+}
+
 function ThemePicker() {
   const current = useThemeId();
   const setTheme = useSetTheme();
@@ -385,14 +426,15 @@ function ThemePicker() {
         {THEMES.map((t) => {
           const on = t.id === current;
           const glass = t.id === 'glass';
+          const dk = t.id === 'dark';
           return (
             <Pressable key={t.id} onPress={() => setTheme(t.id)} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={t.name} style={[st.logoRow, on && st.picked]}>
               {/* থিমের ছোট নমুনা: হেডার, কার্ড ও মেনু */}
-              <View style={[st.swatch, { backgroundColor: glass ? '#BFE3F5' : C.ground }]}>
+              <View style={[st.swatch, { backgroundColor: dk ? '#0A141B' : glass ? '#BFE3F5' : '#F3F8FB' }]}>
                 {glass ? <View style={st.swatchGlow} /> : null}
-                <View style={[st.swatchHead, glass ? st.swatchGlass : { backgroundColor: C.navy }]} />
-                <View style={[st.swatchCard, glass ? st.swatchGlass : { backgroundColor: C.white }]} />
-                <View style={[st.swatchTab, glass ? st.swatchGlass : { backgroundColor: C.white, borderWidth: 1, borderColor: C.line }]} />
+                <View style={[st.swatchHead, glass ? st.swatchGlass : { backgroundColor: dk ? '#16242E' : '#0B2434' }]} />
+                <View style={[st.swatchCard, glass ? st.swatchGlass : { backgroundColor: dk ? '#1A2A35' : '#FFFFFF' }]} />
+                <View style={[st.swatchTab, glass ? st.swatchGlass : { backgroundColor: dk ? '#1A2A35' : '#FFFFFF', borderWidth: 1, borderColor: dk ? '#2A3E4B' : '#D5E3EB' }]} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={st.logoName}>{t.name}</Text>
@@ -486,7 +528,7 @@ function Backup() {
           </View>
         ) : ready ? (
           <>
-            <Btn title="এখনই ব্যাকআপ নিন" onPress={() => run('ব্যাকআপ নেওয়া হচ্ছে…', async () => { await backupNow(); flash(); })} />
+            <Btn title="এখনই ব্যাকআপ নিন" onPress={() => run('ব্যাকআপ নেওয়া হচ্ছে…', async () => { await backupNow(); flash('ব্যাকআপ নেওয়া সম্পন্ন হয়েছে'); })} />
             <Btn kind="outline" title="ব্যাকআপ থেকে ফিরিয়ে আনুন" onPress={() => setAsking(true)} />
           </>
         ) : (
@@ -577,7 +619,7 @@ function Backup() {
             run('ফিরিয়ে আনা হচ্ছে…', async () => {
               if (!(await restoreNow())) throw new Error('Drive-এ কোনো ব্যাকআপ পাওয়া যায়নি।');
               await reload();
-              flash();
+              flash('ব্যাকআপ ফিরিয়ে আনা সম্পন্ন হয়েছে');
             });
           }}
         />
@@ -614,21 +656,27 @@ function Signers() {
 }
 
 const st = StyleSheet.create({
-  hero: { backgroundColor: C.navy, borderRadius: 24, padding: 18, gap: 16, overflow: 'hidden' },
-  heroGlow: { position: 'absolute', width: 220, height: 220, borderRadius: 110, backgroundColor: C.blue, opacity: 0.35, top: -90, right: -60 },
-  heroAvatar: { width: 68, height: 68, borderRadius: 34, backgroundColor: C.navy2, borderWidth: 2, borderColor: C.sky, alignItems: 'center', justifyContent: 'center' },
-  heroPhoto: { width: 64, height: 64, borderRadius: 32 },
-  heroName: { fontFamily: F.h6, fontSize: 20, color: C.white, lineHeight: 28 },
-  heroSub: { fontFamily: F.b4, fontSize: 13, color: C.onNavy, lineHeight: 20 },
-  heroEdit: { width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.12)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center' },
-  heroFacts: { fontFamily: F.b4, fontSize: 13, color: C.onNavy, lineHeight: 19, marginTop: -6 },
-  qrChip: { width: 42, height: 42, borderRadius: 12, backgroundColor: C.sky, alignItems: 'center', justifyContent: 'center' },
+  hero: { backgroundColor: BRAND.navy, borderRadius: 28, padding: 20, gap: 16, overflow: 'hidden', shadowColor: '#0B2434', shadowOpacity: 0.3, shadowRadius: 20, shadowOffset: { width: 0, height: 12 }, elevation: 8 },
+  okIcon: { width: 68, height: 68, borderRadius: 34, backgroundColor: '#15803D', alignItems: 'center', justifyContent: 'center' },
+  okTitle: { fontFamily: F.h6, fontSize: 19, color: C.navy, textAlign: 'center' },
+  okNotes: { alignSelf: 'stretch', gap: 4, padding: 12, borderRadius: 14, backgroundColor: C.ground },
+  heroRing: { width: 84, height: 84, borderRadius: 42, backgroundColor: 'rgba(0,181,241,0.14)', alignItems: 'center', justifyContent: 'center' },
+  heroAvatar: { width: 74, height: 74, borderRadius: 37, backgroundColor: '#163A50', borderWidth: 2.5, borderColor: BRAND.sky, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  heroPhoto: { width: 69, height: 69, borderRadius: 35 },
+  heroName: { fontFamily: F.h7, fontSize: 21, color: BRAND.ink, lineHeight: 28 },
+  heroSub: { fontFamily: F.b4, fontSize: 13.5, color: BRAND.sub, lineHeight: 20 },
+  heroMail: { fontFamily: F.b4, fontSize: 13, color: BRAND.soft, lineHeight: 19 },
+  heroChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  heroChip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.08)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)', maxWidth: '100%' },
+  heroChipText: { fontFamily: F.b5, fontSize: 12.5, color: '#E3F3FA' },
+  heroEdit: { width: 44, height: 44, borderRadius: 22, alignSelf: 'flex-start', backgroundColor: 'rgba(8,26,38,0.55)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.22)', alignItems: 'center', justifyContent: 'center' },
+  qrChip: { width: 54, height: 54, borderRadius: 17, backgroundColor: BRAND.sky, alignItems: 'center', justifyContent: 'center' },
   qrBox: { padding: 14, backgroundColor: C.white, borderRadius: 20, borderWidth: 1, borderColor: C.line },
   qrName: { fontFamily: F.h6, fontSize: 18, color: C.navy },
   qrCode: { fontFamily: F.h6, fontSize: 16, letterSpacing: 2, color: C.blue },
-  codeRow: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: 'rgba(255,255,255,0.08)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)', borderRadius: 16, paddingVertical: 10, paddingHorizontal: 14 },
-  codeLabel: { fontFamily: F.b4, fontSize: 12, color: C.onNavy, lineHeight: 18 },
-  code: { fontFamily: F.h7, fontSize: 22, letterSpacing: 2, color: C.white, lineHeight: 30 },
+  codeRow: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: 'rgba(6,22,33,0.62)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)', borderRadius: 20, paddingVertical: 14, paddingLeft: 18, paddingRight: 14 },
+  codeLabel: { fontFamily: F.b4, fontSize: 12.5, color: BRAND.soft, lineHeight: 18 },
+  code: { fontFamily: F.h7, fontSize: 25, letterSpacing: 2.5, color: BRAND.ink, lineHeight: 32 },
   text: { fontFamily: F.b4, fontSize: 15, lineHeight: 24, color: C.navy },
   orgLock: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 14, backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#BBF7D0', marginBottom: 12 },
   orgLockTitle: { fontFamily: F.b6, fontSize: 13, color: '#166534' },

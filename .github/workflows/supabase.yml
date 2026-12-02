@@ -6,7 +6,7 @@ name: Supabase deploy
 # লাগবে (Settings → Secrets and variables → Actions → New repository secret):
 #   SUPABASE_ACCESS_TOKEN  — supabase.com/dashboard/account/tokens থেকে "Generate new token"
 #   SUPABASE_PROJECT_ID    — (ঐচ্ছিক) প্রজেক্টের ref; না দিলে nxbnoiqugbcfmmlldwxm
-#   SUPABASE_DB_URL        — (ঐচ্ছিক, শুধু schema চালাতে) Project Settings → Database → Connection string →
+#   SUPABASE_DB_URL        — (ঐচ্ছিক, শুধু schema চালাতে) প্রজেক্টের ওপরের Connect বোতাম →
 #                            "Session pooler" (IPv4) — পাসওয়ার্ডসহ পুরো লাইন
 # ঐচ্ছিক ফাংশন-সিক্রেট (থাকলে Supabase-এ বসিয়ে দেয়): GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, ADMIN_ORIGINS, EXPO_ACCESS_TOKEN
 
@@ -52,7 +52,7 @@ jobs:
             exit 1
           fi
           if [ "$RUN_SCHEMA" = "true" ] && [ -z "$DB_URL" ]; then
-            echo "::error title=SUPABASE_DB_URL নেই::schema চালাতে Project Settings → Database → Connection string → Session pooler লাইনটি SUPABASE_DB_URL নামে সিক্রেটে রাখুন (অথবা schema ছাড়া Run করুন)।"
+            echo "::error title=SUPABASE_DB_URL নেই::schema চালাতে প্রজেক্টের ওপরের Connect বোতাম → Session pooler-এর লাইনটি ([YOUR-PASSWORD]-এর জায়গায় ডাটাবেস পাসওয়ার্ড বসিয়ে) SUPABASE_DB_URL নামে সিক্রেটে রাখুন (অথবা schema ছাড়া Run করুন)।"
             exit 1
           fi
           echo "প্রজেক্ট: $PROJECT_REF"

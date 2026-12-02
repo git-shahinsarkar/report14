@@ -87,8 +87,17 @@ export function minimizeDays(days: DayMap, ym: string): DayMap {
   return cleanDays(days, ym);
 }
 
-/** ব্যাকআপ থেকে ফেরানোর সময় যে চাবিগুলো নেওয়া হয়; এর বাইরে কিছু ফোনে বসে না */
-const RESTORE_KEYS = [/^d:\d{4}-(0[1-9]|1[0-2])$/, /^plan:\d{4}-(0[1-9]|1[0-2])$/, /^extra:\d{4}-(0[1-9]|1[0-2])$/, /^yplan:\d{4}$/, /^(profile|mysign|signs|signers|namaz|contacts|logo|theme)$/, /^org:v2$/, /^orgp:[A-Za-z0-9_-]{6,40}$/];
+/** ব্যাকআপ থেকে ফেরানোর সময় যে চাবিগুলো নেওয়া হয়; এর বাইরে কিছু ফোনে বসে না (A থেকে Z: রিপোর্ট, পরিকল্পনা, প্রোফাইল,
+ * সিগনেচার ও সিগনেচারদাতা, নামাজ, সাংগঠনিক কাঠামো ও তার ছবি, সাংগঠনিক বার্তা, পরিচিতজন, থিম, লোগো, শপের ঠিকানা) */
+const RESTORE_KEYS = [
+  /^d:\d{4}-(0[1-9]|1[0-2])$/, /^plan:\d{4}-(0[1-9]|1[0-2])$/, /^extra:\d{4}-(0[1-9]|1[0-2])$/, /^yplan:\d{4}$/,
+  /^(profile|mysign|signs|signers|namaz|contacts|logo|theme|orgmember|reports_seen)$/,
+  /^org:v2$/, /^orgp:[A-Za-z0-9_-]{6,60}$/,
+  /^orgmsg:(inbox|pidx)$/, /^orgmsg:p:[A-Za-z0-9_-]{6,60}$/,
+  /^(shop_ship|shop_recent|push_pref)$/,
+];
+/** বড় হতে পারে এমন চাবি (অনেক মানুষ, অনেক সিগনেচার, ছবি) */
+const BIG = /^(org:v2|signs|signers|orgmsg:inbox)$/;
 
 /** ব্যাকআপের তথ্য যাচাই করে শুধু চেনা চাবি ও সঠিক JSON রাখে */
 export function cleanBackup(raw: unknown): [string, string][] {
@@ -97,14 +106,17 @@ export function cleanBackup(raw: unknown): [string, string][] {
   for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
     if (out.length >= 8000) break;
     // সাংগঠনিক কাঠামোর মূল ফাইল বড় হতে পারে (অনেক মানুষ), বাকিগুলো ছোট
-    const max = k === 'org:v2' ? 3_000_000 : 400000;
+    const max = BIG.test(k) ? 4_000_000 : 600_000;
     if (typeof v !== 'string' || v.length > max || !RESTORE_KEYS.some((r) => r.test(k))) continue;
-    try {
-      const parsed = JSON.parse(v);
-      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) continue;
-    } catch {
-      continue;
-    }
+    // কিছু চাবি সাদা লেখা (যেমন push_pref = '1'); বাকিগুলো JSON
+    if (k !== 'push_pref') {
+      try {
+        const parsed = JSON.parse(v);
+        if (!parsed || typeof parsed !== 'object' || (Array.isArray(parsed) && !/^orgmsg:(inbox|pidx)$/.test(k))) continue;
+      } catch {
+        continue;
+      }
+    } else if (v !== '0' && v !== '1') continue;
     out.push([k, v]);
   }
   return out;

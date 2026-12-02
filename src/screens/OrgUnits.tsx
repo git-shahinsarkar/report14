@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Image, LayoutAnimation, Linking, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, Animated, Easing, Image, LayoutAnimation, Linking, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import QRCode from 'react-native-qrcode-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -18,6 +18,7 @@ import { refreshInbox, useInboxMsgs } from '../orgmsg';
 import { PROFILE_KEY, useDoc, useStore } from '../store';
 import { C, F } from '../theme';
 import { BottomBar, Btn, Card, Dialog, Header, Notice, Rise, s, useToast } from '../ui';
+import { PentagonBackdrop, PentagonMark } from '../pentagon';
 
 // ---------- ছোট উপাদান ----------
 const TINTS = ['#0A6A94', '#7C3AED', '#0F766E', '#B45309', '#BE123C', '#1D4ED8', '#4D7C0F', '#9333EA'];
@@ -44,6 +45,25 @@ export function Avatar({ id, has, name, size = 46, uri }: { id?: string; has?: b
       <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={{ fontFamily: F.h6, fontSize: size < 40 ? size * 0.42 : size * 0.3, color: C.white, maxWidth: size - 8, textAlign: 'center' }}>{size < 40 ? [...initials(name)][0] ?? '?' : initials(name)}</Text>
     </View>
   );
+}
+
+/** তালিকার প্রতিটি সারি একটু পরপর নিচ থেকে ভেসে ওঠে (প্রথম ১২টি; বাকিগুলো সাথে সাথে) */
+function Appear({ i, children }: { i: number; children: React.ReactNode }) {
+  const a = useRef(new Animated.Value(i < 12 ? 0 : 1)).current;
+  useEffect(() => {
+    if (i >= 12) return;
+    Animated.timing(a, { toValue: 1, duration: 380, delay: 40 + i * 45, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+  }, [a, i]);
+  return <Animated.View style={{ opacity: a, transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) }] }}>{children}</Animated.View>;
+}
+
+/** ইউনিটের নাম/সংখ্যা ঢোকার সময় আলতো স্প্রিং */
+function Pop({ i = 0, children }: { i?: number; children: React.ReactNode }) {
+  const a = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.spring(a, { toValue: 1, delay: i * 70, useNativeDriver: true, damping: 13, stiffness: 150 }).start();
+  }, [a, i]);
+  return <Animated.View style={{ opacity: a, transform: [{ scale: a.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1] }) }] }}>{children}</Animated.View>;
 }
 
 function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
@@ -237,6 +257,17 @@ function MessagesEntry() {
   );
 }
 
+/** ধীরে ঘুরতে থাকা কক্ষপথ */
+function Spin({ children }: { children: React.ReactNode }) {
+  const a = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const loop = Animated.loop(Animated.timing(a, { toValue: 1, duration: 14000, easing: Easing.linear, useNativeDriver: true }));
+    loop.start();
+    return () => loop.stop();
+  }, [a]);
+  return <Animated.View style={{ position: 'absolute', transform: [{ rotate: a.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }) }] }}>{children}</Animated.View>;
+}
+
 function Welcome({ org }: { org: OrgData }) {
   const nav = useNav();
   const insets = useSafeAreaInsets();
@@ -250,11 +281,12 @@ function Welcome({ org }: { org: OrgData }) {
     <View style={s.screen}>
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}>
         <View style={[st.welcome, { paddingTop: insets.top + 10 }]}>
+          <PentagonBackdrop />
           <Pressable onPress={nav.back} accessibilityRole="button" accessibilityLabel="পেছনে যান" style={st.heroBack}>
             <Icon name="left" size={24} width={2} color={C.white} />
           </Pressable>
           <View style={st.orbit}>
-            <View style={st.orbitRing} />
+            <Spin><View style={st.orbitRing} /></Spin>
             <View style={st.orbitCore}>
               <Icon name="tree" size={34} width={1.8} color={C.white} />
             </View>
@@ -401,7 +433,7 @@ export function UnitScreen({ id, root }: { id: string; root?: boolean }) {
   return (
     <View style={s.screen}>
       <View style={[st.hero, { paddingTop: insets.top + 8 }]}>
-        <View pointerEvents="none" style={st.heroGlow} />
+        <PentagonBackdrop />
         <View style={st.heroTop}>
           <Pressable onPress={nav.back} accessibilityRole="button" accessibilityLabel="পেছনে যান" style={st.heroBtn}>
             <Icon name="left" size={22} width={2} color={C.white} />
@@ -435,7 +467,9 @@ export function UnitScreen({ id, root }: { id: string; root?: boolean }) {
             <Icon name="tree" size={12} width={2.2} color="#BAE6FD" />
             <Text style={st.levelText} numberOfLines={1}>{unitType(unit)}</Text>
           </View>
-          <Text style={st.heroTitle} numberOfLines={2}>{unit.name}</Text>
+          <Pop>
+            <Text style={st.heroTitle} numberOfLines={2}>{unit.name}</Text>
+          </Pop>
           {unit.from || unit.to ? (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 }}>
               <Icon name="pin" size={14} width={2} color={C.onNavy} />
@@ -444,7 +478,8 @@ export function UnitScreen({ id, root }: { id: string; root?: boolean }) {
           ) : null}
         </View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingRight: 4 }}>
-          {stats.map((x) => (
+          {stats.map((x, si) => (
+            <Pop key={x.label} i={si + 1}>
             <Pressable
               key={x.label}
               onPress={() => (found ? null : switchTab(x.tab))}
@@ -455,6 +490,7 @@ export function UnitScreen({ id, root }: { id: string; root?: boolean }) {
               <Text style={st.statN}>{bn(x.n)}</Text>
               <Text style={st.statL} numberOfLines={1}>{x.label}</Text>
             </Pressable>
+            </Pop>
           ))}
         </ScrollView>
         {edit ? (
@@ -485,8 +521,10 @@ export function UnitScreen({ id, root }: { id: string; root?: boolean }) {
             {found.units.map((u) => (
               <UnitCard key={u.id} org={org} u={u} onPress={() => nav.go({ name: 'orgUnit', id: u.id })} />
             ))}
-            {found.people.map((p) => (
-              <PersonRow key={p.id} p={p} sub={unitOf(org, p.unitId)?.name} onPress={() => nav.go({ name: 'orgPersonView', id: p.id })} />
+            {found.people.map((p, i) => (
+              <Appear key={p.id} i={i}>
+                <PersonRow p={p} sub={unitOf(org, p.unitId)?.name} onPress={() => nav.go({ name: 'orgPersonView', id: p.id })} />
+              </Appear>
             ))}
             {q.trim() && !found.units.length && !found.people.length ? <Empty icon="search" title="কিছু পাওয়া যায়নি" /> : null}
           </ScrollView>
@@ -518,14 +556,15 @@ export function UnitScreen({ id, root }: { id: string; root?: boolean }) {
                     <PendingRow key={r.id} r={r} onPress={() => nav.go({ name: 'orgRequest', id: r.id })} />
                   ))}
                   {(tab === 'resp' ? resp : members).map((p, i, all) => (
-                    <PersonRow
-                      key={p.id}
-                      p={p}
-                      onPress={() => openPerson(p)}
-                      edit={edit}
-                      onUp={i > 0 ? () => movePerson(p.id, -1) : undefined}
-                      onDown={i < all.length - 1 ? () => movePerson(p.id, 1) : undefined}
-                    />
+                    <Appear key={p.id + tab} i={i}>
+                      <PersonRow
+                        p={p}
+                        onPress={() => openPerson(p)}
+                        edit={edit}
+                        onUp={i > 0 ? () => movePerson(p.id, -1) : undefined}
+                        onDown={i < all.length - 1 ? () => movePerson(p.id, 1) : undefined}
+                      />
+                    </Appear>
                   ))}
                   {!(tab === 'resp' ? resp : members).length && !myInbox.some((r) => r.kind === tab) ? (
                     <Empty
@@ -563,8 +602,10 @@ export function UnitScreen({ id, root }: { id: string; root?: boolean }) {
                   {groupByType(kids).map(([label, list]) => (
                     <View key={label} style={{ gap: 8 }}>
                       <Text style={st.section}>{label} · {bn(list.length)}</Text>
-                      {list.map((u) => (
-                        <UnitCard key={u.id} org={org} u={u} onPress={() => nav.go({ name: 'orgUnit', id: u.id })} />
+                      {list.map((u, k) => (
+                        <Appear key={u.id} i={k}>
+                          <UnitCard org={org} u={u} onPress={() => nav.go({ name: 'orgUnit', id: u.id })} />
+                        </Appear>
                       ))}
                     </View>
                   ))}
@@ -651,9 +692,9 @@ function UnitCard({ org, u, onPress }: { org: OrgData; u: OrgUnit; onPress: () =
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={u.name + ', ' + unitType(u)} style={({ pressed }) => [st.unitCard, pressed && st.pressed]}>
       <View style={[st.unitAccent, { backgroundColor: color }]} />
-      <View style={[st.unitBadge, { backgroundColor: color }]}>
-        <Text style={st.unitBadgeText} numberOfLines={1} adjustsFontSizeToFit>{badgeOf(u.name)}</Text>
-      </View>
+      <PentagonMark size={50} fill={color} line="rgba(255,255,255,0.75)">
+        <Text style={[st.unitBadgeText, { marginTop: 4 }]} numberOfLines={1} adjustsFontSizeToFit>{badgeOf(u.name)}</Text>
+      </PentagonMark>
       <View style={[st.grow, { gap: 3 }]}>
         <Text style={st.unitName} numberOfLines={1}>{u.name}</Text>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -1055,7 +1096,7 @@ export function PersonView({ id }: { id: string }) {
     <View style={s.screen}>
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}>
         <View style={[st.pHero, { paddingTop: insets.top + 8 }]}>
-          <View pointerEvents="none" style={st.heroGlow} />
+          <PentagonBackdrop strength={0.8} />
           <Pressable onPress={nav.back} accessibilityRole="button" accessibilityLabel="পেছনে যান" style={[st.heroBtn, { alignSelf: 'flex-start' }]}>
             <Icon name="left" size={22} width={2} color={C.white} />
           </Pressable>
@@ -1478,7 +1519,7 @@ const st = StyleSheet.create({
   add: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 52, borderRadius: 16, borderWidth: 1.5, borderStyle: 'dashed', borderColor: C.sky, backgroundColor: '#F0FAFE' },
   addText: { fontFamily: F.b6, fontSize: 15, color: C.blue },
   // স্বাগত
-  welcome: { backgroundColor: C.navy, paddingHorizontal: 20, paddingBottom: 48, alignItems: 'center', gap: 10, borderBottomLeftRadius: 32, borderBottomRightRadius: 32 },
+  welcome: { backgroundColor: C.navy, overflow: 'hidden', paddingHorizontal: 20, paddingBottom: 48, alignItems: 'center', gap: 10, borderBottomLeftRadius: 32, borderBottomRightRadius: 32 },
   heroBack: { alignSelf: 'flex-start', width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   orbit: { width: 152, height: 128, alignItems: 'center', justifyContent: 'center' },
   orbitRing: { position: 'absolute', width: 128, height: 128, borderRadius: 64, borderWidth: 1.5, borderColor: 'rgba(0,181,241,0.35)', borderStyle: 'dashed' },
@@ -1563,7 +1604,7 @@ const st = StyleSheet.create({
   stepNum: { fontFamily: F.h6, fontSize: 14, color: C.blue },
   stepText: { fontFamily: F.b5, fontSize: 14.5, lineHeight: 22, color: C.navy },
   unitBadge: { width: 46, height: 46, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  unitBadgeText: { fontFamily: F.h7, fontSize: 19, color: C.white, maxWidth: 38, textAlign: 'center' },
+  unitBadgeText: { fontFamily: F.h7, fontSize: 17, color: C.white, maxWidth: 30, textAlign: 'center' },
   unitName: { fontFamily: F.h6, fontSize: 16, lineHeight: 24, color: C.navy },
   miniStats: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 2 },
   mini: { fontFamily: F.b5, fontSize: 11.5, lineHeight: 17, color: C.navy2, backgroundColor: C.ground, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 7, overflow: 'hidden' },
