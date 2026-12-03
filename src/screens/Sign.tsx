@@ -8,6 +8,7 @@ import { useNav } from '../nav';
 import { encodePayload, SignRequest, useIdentity, useMySign } from '../sign';
 import { Doc, PROFILE_KEY, useDoc } from '../store';
 import { C, F } from '../theme';
+import { keep } from '../palette';
 import { Btn, Card, Header, Rise, s, SignText } from '../ui';
 
 /** দায়িত্বশীলের ফোনে: স্ক্যান করা রিপোর্টে সিগনেচার (ও পরামর্শ) দিয়ে উত্তর-QR দেখানো */
@@ -50,7 +51,7 @@ export default function SignScreen({ req }: { req: SignRequest }) {
           <>
             <Card style={{ alignItems: 'center' }}>
               <View style={st.qrBox} accessible accessibilityLabel="জনশক্তিকে দেখানোর উত্তর QR কোড">
-                <QRCode value={qr} size={250} color={C.navy} backgroundColor={C.white} />
+                <QRCode value={qr} size={250} color={keep('#0B2434')} backgroundColor={keep('#FFFFFF')} quietZone={10} />
               </View>
               <SignText text={mine.text} font={mine.font} size={30} color={C.blue} />
               <Text style={[st.text, { textAlign: 'center' }]}>জনশক্তিকে তাঁর ফোন দিয়ে এই QR স্ক্যান করতে বলুন। স্ক্যান হলেই সিগনেচার তাঁর রিপোর্টে বসে যাবে।</Text>

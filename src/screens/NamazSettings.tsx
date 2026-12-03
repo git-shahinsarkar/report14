@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, LayoutAnimation, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
-import { WAQT_NAMES } from '../forms';
+import { WAQT_NAMES, WAQT_STATUS } from '../forms';
 import { Icon } from '../icons';
 import { FORCED, KAZA, NAMAZ_KEY, timeText, waqtRange, writeTime } from '../namaz';
 import { useNav } from '../nav';
@@ -8,7 +8,8 @@ import { Doc, useDoc, useStore } from '../store';
 import { C, F } from '../theme';
 import { TimeWheel } from '../timewheel';
 import { BottomBar, Btn, Card, CardTitle, Dialog, Header, Rise, s, useSaved } from '../ui';
-import { syncNamazWidget, widgetSupported, widgetText } from '../namazWidget';
+import { syncNamazWidget, widgetInteractive, widgetSupported, widgetText } from '../namazWidget';
+import { keep } from '../palette';
 
 type Times = [number, number][];
 
@@ -108,7 +109,7 @@ export default function NamazSettings() {
               <View style={st.switchRow}>
                 <View style={{ flex: 1 }}>
                   <Text style={st.switchText}>নোটিফিকেশন প্যানেলে নামাজের উইজেট</Text>
-                  <Text style={s.muted}>ফজর থেকে এশা — অ্যাপ না খুলেই সময় দেখুন</Text>
+                  <Text style={s.muted}>{widgetInteractive ? 'ফজর থেকে এশা — অ্যাপ না খুলেই চাপ দিয়ে নামাজের অবস্থা দিন' : 'ফজর থেকে এশা — অ্যাপ না খুলেই সময় দেখুন'}</Text>
                 </View>
                 <Switch value={widget} onValueChange={(x) => (x ? setAsk('on') : setWidget(false))} accessibilityLabel="নামাজের উইজেট" />
               </View>
@@ -128,8 +129,27 @@ export default function NamazSettings() {
       </BottomBar>
 
       <Dialog visible={ask === 'on'} onClose={() => setAsk(null)} title="নামাজের উইজেট যোগ করবেন?">
-        <WidgetPreview doc={{ ...(doc ?? {}), ...Object.fromEntries(times.flatMap(([a, b], i) => [['s' + i, writeTime(a)], ['e' + i, writeTime(b)]])) }} />
-        <Text style={st.switchText}>ফোনের নোটিফিকেশন প্যানেলে (ওপর থেকে টেনে নামালে) সবসময় জামায়াতের সময় দেখা যাবে — বারবার অ্যাপে ঢুকতে হবে না। চাপ দিলে আজকের রিপোর্ট খুলবে।</Text>
+        {widgetInteractive ? (
+          <>
+            <CirclePreview />
+            <Text style={st.switchText}>ফোনের নোটিফিকেশন প্যানেলে (ওপর থেকে টেনে নামালে) পাঁচ ওয়াক্তের পাঁচটি ঘর থাকবে। ঘরে চাপ দিলেই অবস্থা বদলাবে — অ্যাপ খুলতে হবে না।</Text>
+            <View style={st.steps}>
+              {WAQT_STATUS.map((name, v) => (
+                <View key={name} style={st.stepItem}>
+                  <View style={[st.stepDot, LOOK[v].circle]} />
+                  <Text style={st.stepText}>{name}</Text>
+                  {v < 3 ? <Icon name="right" size={12} width={2.2} color={C.muted} /> : null}
+                </View>
+              ))}
+            </View>
+            <Text style={s.muted}>মসজিদের সময়ের বাইরে চাপ দিলে অ্যাপের মতোই আগে একাকী, তারপর কাজা, শেষে জোরপূর্বক জামায়াত। অ্যাপ খুললে সব দৈনিক রিপোর্টে নিজে থেকে বসে যায়।</Text>
+          </>
+        ) : (
+          <>
+            <WidgetPreview doc={{ ...(doc ?? {}), ...Object.fromEntries(times.flatMap(([a, b], i) => [['s' + i, writeTime(a)], ['e' + i, writeTime(b)]])) }} />
+            <Text style={st.switchText}>ফোনের নোটিফিকেশন প্যানেলে (ওপর থেকে টেনে নামালে) সবসময় জামায়াতের সময় দেখা যাবে — বারবার অ্যাপে ঢুকতে হবে না। চাপ দিলে আজকের রিপোর্ট খুলবে।</Text>
+          </>
+        )}
         <Btn title="হ্যাঁ, উইজেট যোগ করুন" icon="bell" onPress={() => { setWidget(true); setAsk(null); }} />
         <Btn kind="outline" title="না, থাক" onPress={() => setAsk(null)} />
         <Text style={[s.muted, { textAlign: 'center' }]}>নিচের "সেটিং সংরক্ষণ করুন" চাপলে কার্যকর হবে</Text>
@@ -144,7 +164,70 @@ export default function NamazSettings() {
   );
 }
 
-/** নোটিফিকেশন প্যানেলে উইজেট দেখতে কেমন হবে — ছোট নমুনা, পরের জামায়াত আলোকিত */
+/** উইজেটের ঘরের রং (ফোনের নোটিফিকেশনের মতোই — অ্যাপের ডার্ক মোডে বদলায় না) */
+const LOOK = [
+  { circle: { backgroundColor: 'transparent', borderWidth: 1.5, borderColor: keep('#9FB4C2') }, ink: keep('#0B2434'), label: keep('#4A6272') },
+  { circle: { backgroundColor: keep('#0A6A94'), borderWidth: 1.5, borderColor: keep('#0A6A94') }, ink: keep('#FFFFFF'), label: keep('#0A6A94') },
+  { circle: { backgroundColor: keep('#E1F4FC'), borderWidth: 1.5, borderColor: keep('#00B5F1') }, ink: keep('#0B2434'), label: keep('#0284C7') },
+  { circle: { backgroundColor: keep('#FDEFD6'), borderWidth: 1.5, borderColor: keep('#B45309') }, ink: keep('#6B3D00'), label: keep('#B45309') },
+];
+
+/** নতুন উইজেটের নমুনা: পাঁচটি গোল ঘর; আসরের ঘরে যেন কেউ চাপ দিচ্ছে — অবস্থা একে একে বদলায় */
+function CirclePreview() {
+  const [step, setStep] = useState(0);
+  const tap = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const id = setInterval(() => {
+      tap.setValue(0);
+      Animated.timing(tap, { toValue: 1, duration: 650, useNativeDriver: true }).start();
+      setStep((n) => (n + 1) % 4);
+    }, 1500);
+    return () => clearInterval(id);
+  }, [tap]);
+  const states = [1, 1, step, 0, 0];
+  const done = states.filter((v) => v === 1).length;
+  const bn = '০১২৩৪৫';
+  return (
+    <View style={st.panel} accessible accessibilityLabel="উদাহরণ: নোটিফিকেশন প্যানেলে পাঁচ ওয়াক্তের ঘর, চাপ দিলে অবস্থা বদলায়">
+      <View style={st.panelTop}>
+        <Text style={st.panelClock}>{timeText(new Date().getHours() * 60 + new Date().getMinutes())}</Text>
+        <View style={{ flexDirection: 'row', gap: 6 }}>
+          <View style={st.panelPill} /><View style={st.panelPill} /><View style={[st.panelPill, { width: 18 }]} />
+        </View>
+      </View>
+      <View style={[st.noti, { gap: 10 }]}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <View style={st.notiIcon}><Icon name="namaz" size={13} width={2} color={keep('#FFFFFF')} /></View>
+          <Text style={st.notiApp} numberOfLines={1}>ব্যক্তিগত রিপোর্ট · আজকের নামাজ · জামায়াত {bn[done]}/৫</Text>
+        </View>
+        <View style={st.circles}>
+          {WAQT_NAMES.map((name, i) => {
+            const v = states[i];
+            return (
+              <View key={name} style={st.cell}>
+                <View style={[st.circle, LOOK[v].circle]}>
+                  <Text style={[st.circleText, { color: LOOK[v].ink }]} numberOfLines={1}>{name}</Text>
+                  {i === 2 ? (
+                    <Animated.View
+                      pointerEvents="none"
+                      style={[st.tap, { opacity: tap.interpolate({ inputRange: [0, 0.15, 1], outputRange: [0, 0.9, 0] }), transform: [{ scale: tap.interpolate({ inputRange: [0, 1], outputRange: [0.5, 1.35] }) }] }]}
+                    />
+                  ) : null}
+                </View>
+                <Text style={[st.cellLabel, { color: LOOK[v].label }]} numberOfLines={1}>{WAQT_STATUS[v]}</Text>
+              </View>
+            );
+          })}
+        </View>
+      </View>
+      <View style={[st.noti, { opacity: 0.35, paddingVertical: 10 }]}>
+        <View style={{ height: 8, width: '55%', borderRadius: 4, backgroundColor: keep('#C9D6DE') }} />
+      </View>
+    </View>
+  );
+}
+
+/** পুরনো ধরনের (শুধু লেখা) উইজেটের নমুনা — iOS ও নেটিভ অংশ ছাড়া বিল্ডে, পরের জামায়াত আলোকিত */
 function WidgetPreview({ doc }: { doc: Doc }) {
   const t = widgetText(doc);
   const pulse = useRef(new Animated.Value(0)).current;
@@ -198,15 +281,25 @@ function TimeChip({ text, on, label, onPress }: { text: string; on: boolean; lab
 }
 
 const st = StyleSheet.create({
-  panel: { borderRadius: 22, backgroundColor: '#1D2A33', padding: 12, gap: 8 },
+  panel: { borderRadius: 22, backgroundColor: keep('#1D2A33'), padding: 12, gap: 8 },
   panelTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 4, paddingBottom: 2 },
-  panelClock: { fontFamily: F.h6, fontSize: 15, color: '#FEFEFE' },
-  panelPill: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#8FA3B0' },
-  noti: { borderRadius: 16, backgroundColor: '#F4F8FB', padding: 12, gap: 3 },
-  notiIcon: { width: 22, height: 22, borderRadius: 7, backgroundColor: '#0A6A94', alignItems: 'center', justifyContent: 'center' },
-  notiApp: { fontFamily: F.b5, fontSize: 11.5, color: '#4A6273' },
-  notiTitle: { fontFamily: F.h6, fontSize: 14.5, color: '#0B2435', marginTop: 4 },
-  notiBody: { fontFamily: F.b4, fontSize: 12.5, lineHeight: 19, color: '#16384E' },
+  panelClock: { fontFamily: F.h6, fontSize: 15, color: keep('#FEFEFE') },
+  panelPill: { width: 10, height: 10, borderRadius: 5, backgroundColor: keep('#8FA3B0') },
+  noti: { borderRadius: 16, backgroundColor: keep('#F4F8FB'), padding: 12, gap: 3 },
+  notiIcon: { width: 22, height: 22, borderRadius: 7, backgroundColor: keep('#0A6A94'), alignItems: 'center', justifyContent: 'center' },
+  notiApp: { flex: 1, fontFamily: F.b5, fontSize: 11.5, color: keep('#4A6273') },
+  notiTitle: { fontFamily: F.h6, fontSize: 14.5, color: keep('#0B2435'), marginTop: 4 },
+  notiBody: { fontFamily: F.b4, fontSize: 12.5, lineHeight: 19, color: keep('#16384E') },
+  circles: { flexDirection: 'row', justifyContent: 'space-between' },
+  cell: { flex: 1, alignItems: 'center', gap: 5 },
+  circle: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
+  circleText: { fontFamily: F.b6, fontSize: 11.5, lineHeight: 16 },
+  cellLabel: { fontFamily: F.b5, fontSize: 11, lineHeight: 15 },
+  tap: { position: 'absolute', width: 46, height: 46, borderRadius: 23, backgroundColor: keep('#0B2434'), opacity: 0 },
+  steps: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
+  stepItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  stepDot: { width: 14, height: 14, borderRadius: 7 },
+  stepText: { fontFamily: F.b6, fontSize: 13, color: C.navy },
   switchRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 },
   switchText: { flex: 1, fontFamily: F.b5, fontSize: 15, color: C.navy, lineHeight: 22 },
   line: { borderBottomWidth: 1, borderBottomColor: C.lineSoft },

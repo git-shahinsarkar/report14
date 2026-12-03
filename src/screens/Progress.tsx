@@ -201,7 +201,7 @@ function AdvancedFilter({ visible, onClose, list, scores, ym, cur, cmpYm, onAppl
   ];
   const target = cmpOf(mode);
   return (
-    <Dialog visible={visible} onClose={onClose} title="উন্নত ফিল্টার">
+    <Dialog visible={visible} onClose={onClose} title="ফিল্টার">
       <View style={{ gap: 14 }}>
         {years.length > 1 ? (
           <View style={st.years} accessibilityRole="tablist">
@@ -418,7 +418,7 @@ export default function ProgressScreen({ ym: start }: { ym?: string }) {
               <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
                 <Pressable onPress={() => setAdv(true)} accessibilityRole="button" style={({ pressed }) => [st.advBtn, pressed && { opacity: 0.85 }]}>
                   <Icon name="filter" size={17} width={2.2} color={C.white} />
-                  <Text style={st.advText}>উন্নত ফিল্টার</Text>
+                  <Text style={st.advText}>ফিল্টার</Text>
                   <View style={st.advCount}><Text style={st.advCountText}>{bn(all.length)} মাস</Text></View>
                 </Pressable>
                 {cmpYm ? (

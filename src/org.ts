@@ -204,6 +204,64 @@ async function commit(next: OrgData): Promise<void> {
   data = { ...next, updatedAt: Date.now() };
   emit();
   await AsyncStorage.setItem(KEY, JSON.stringify(data));
+  publishSoon();
+}
+
+// ---------- যুক্ত মানুষের জন্য ঊর্ধ্বতন দায়িত্বশীলের তালিকা ----------
+/**
+ * সার্ভারে যায় শুধু কাঠামোর কঙ্কাল: ইউনিটের নাম-ধরন-ওপরের ইউনিট, দায়িত্বশীলের নাম-পদ-মান, আর কোন যুক্ত মানুষ কোন ইউনিটে।
+ * জনশক্তির নাম, ফোন, ঠিকানা, ছবি কিছুই যায় না। সার্ভার প্রত্যেককে শুধু তাঁর নিজের ইউনিট থেকে মূল পর্যন্ত দায়িত্বশীলদের দেখায়।
+ */
+let publishTimer: ReturnType<typeof setTimeout> | null = null;
+let lastPublished = '';
+export function publishSoon(): void {
+  if (publishTimer) clearTimeout(publishTimer);
+  publishTimer = setTimeout(() => {
+    publishTimer = null;
+    publishOrg().catch(() => {});
+  }, 4000);
+}
+export async function publishOrg(): Promise<void> {
+  if (!supabase) return;
+  await loadOrg();
+  const linked = data.people.filter((p) => p.userId);
+  const body = {
+    p_units: data.units.map((u) => ({ id: u.id, parent: u.parentId ?? '', name: u.name, type: unitType(u) })),
+    p_leaders: data.people.filter((p) => p.kind === 'resp').map((p) => ({ unit: p.unitId, name: p.name, post: p.post, rank: p.rank })),
+    p_members: Object.fromEntries(linked.map((p) => [p.userId, p.unitId])),
+  };
+  const sig = JSON.stringify(body);
+  if (sig === lastPublished || (!linked.length && !lastPublished)) return;
+  const { data: sess } = await supabase.auth.getSession();
+  if (!sess.session) return;
+  await rpc('org2_publish', body);
+  lastPublished = sig;
+}
+
+export type ChainUnit = { name: string; type: string; mine: boolean; leaders: { name: string; post: string; rank: string }[] };
+export type MyChain = { owner: string; ownerName: string; chain: ChainUnit[] };
+/** যে কাঠামোয় আমি যুক্ত, সেখানে আমার ইউনিট থেকে ওপরের দিকে সব দায়িত্বশীল (মূল আগে) */
+export async function myChain(): Promise<MyChain[]> {
+  const r = await rpc<unknown>('org2_my_chain');
+  return (Array.isArray(r) ? r : []).map((raw) => {
+    const x = obj(raw);
+    return {
+      owner: text(x.owner, 40),
+      ownerName: text(x.owner_name, 80),
+      chain: (Array.isArray(x.chain) ? x.chain : []).slice(0, 12).map((cu) => {
+        const c = obj(cu);
+        return {
+          name: text(c.name, 80),
+          type: text(c.type, 40),
+          mine: c.mine === true,
+          leaders: (Array.isArray(c.leaders) ? c.leaders : []).slice(0, 40).map((l) => {
+            const y = obj(l);
+            return { name: text(y.name, 80), post: text(y.post, 40), rank: text(y.rank, 20) };
+          }),
+        };
+      }),
+    };
+  });
 }
 export function useOrg(): { org: OrgData; ready: boolean } {
   useEffect(() => {

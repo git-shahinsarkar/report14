@@ -6,6 +6,7 @@ import { Icon } from '../icons';
 import { useNav } from '../nav';
 import { hasSocialPermission, openSocialSettings, readSocialUsage, SOCIAL_APPS, SOCIAL_LOOKBACK_DAYS, socialSupported } from '../social';
 import { ALONE, FORCED, forcedList, KAZA, NAMAZ_KEY, outsideTime, REASON_LOOK, ReasonItem, reasonItems, ReasonKind } from '../namaz';
+import { applyWidgetChange, onWidgetApplied } from '../namazWidget';
 import { Day, emptyDay, useDoc, useMonth, useStore, Waqt } from '../store';
 import { C, F } from '../theme';
 import { BottomBar, Btn, Card, CardTitle, Dialog, Header, Rise, s, Stepper, Switcher, useSaved } from '../ui';
@@ -215,6 +216,11 @@ function Form({ date, saved }: { date: string; saved: Day | undefined }) {
     });
     return () => sub.remove();
   }, [refreshSocial]);
+
+  // খোলা অবস্থায় নোটিফিকেশনের নামাজ-উইজেট থেকে বদল এলে এখানকার (সংরক্ষণ না করা) রিপোর্টেও বসে
+  useEffect(() => onWidgetApplied((d, list) => {
+    if (d === date) setDay((x) => list.reduce(applyWidgetChange, x));
+  }), [date]);
 
   const setV = (k: string, v: number) => setDay((d) => ({ ...d, v: { ...d.v, [k]: v } }));
   /**

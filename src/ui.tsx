@@ -879,7 +879,7 @@ export function SectionHead({ title, sub, action }: { title: string; sub?: strin
 export function BottomBar({ children }: { children: React.ReactNode }) {
   const insets = useSafeAreaInsets();
   const glass = useGlass();
-  return <View style={[s.bottomBar, !glass && s.bottomRaise, { paddingBottom: Math.max(insets.bottom, 16) }, glass && { backgroundColor: G.fillStrong, borderTopColor: G.edge }]}>{children}</View>;
+  return <View style={[s.bottomBar, !glass && s.bottomRaise, { paddingBottom: Math.max(insets.bottom + 14, 22) }, glass && { backgroundColor: G.fillStrong, borderTopColor: G.edge }]}>{children}</View>;
 }
 
 export const s = StyleSheet.create({

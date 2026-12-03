@@ -2766,3 +2766,85 @@ begin
   end if;
   return true;
 end $$;
+
+-- =====================================================================
+-- ---------- ১৪. জনশক্তি দেখবেন শুধু নিজের ঊর্ধ্বতন দায়িত্বশীলদের ----------
+-- কাঠামো দায়িত্বশীলের ফোনে থাকে; তিনি শুধু কাঠামোর "কঙ্কাল" (ইউনিট ও তার ওপর-নিচ সম্পর্ক, প্রতিটি ইউনিটের দায়িত্বশীলের নাম-পদ-মান)
+-- আর কোন যুক্ত মানুষ কোন ইউনিটে — এটুকু সার্ভারে রাখেন। জনশক্তি সরাসরি পড়তে পারেন না; শুধু org2_my_chain() দিয়ে
+-- নিজের ইউনিট থেকে মূল পর্যন্ত সরল রেখার দায়িত্বশীলদের পান — পাশের ইউনিট বা অন্য কোনো জনশক্তি কখনো নয়।
+-- =====================================================================
+create table if not exists public.org2_public (
+  owner uuid primary key references auth.users on delete cascade,
+  units jsonb not null default '[]'::jsonb,
+  leaders jsonb not null default '[]'::jsonb,
+  member_units jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now(),
+  check (jsonb_typeof(units) = 'array' and jsonb_typeof(leaders) = 'array' and jsonb_typeof(member_units) = 'object'),
+  check (pg_column_size(units) + pg_column_size(leaders) + pg_column_size(member_units) < 600000)
+);
+alter table public.org2_public enable row level security;
+revoke all on table public.org2_public from public, anon, authenticated;
+
+create or replace function public.org2_publish(p_units jsonb, p_leaders jsonb, p_members jsonb) returns void
+language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if auth.uid() is null then raise exception 'login required'; end if;
+  perform rate_hit('org2_publish', 120, interval '1 day');
+  if jsonb_typeof(p_units) <> 'array' or jsonb_typeof(p_leaders) <> 'array' or jsonb_typeof(p_members) <> 'object'
+     or jsonb_array_length(p_units) > 2000 or jsonb_array_length(p_leaders) > 5000
+     or exists (select 1 from jsonb_array_elements(p_units) u where jsonb_typeof(u) <> 'object' or length(coalesce(u->>'id', '')) not between 1 and 40
+                or length(coalesce(u->>'name', '')) > 80 or length(coalesce(u->>'type', '')) > 40 or length(coalesce(u->>'parent', '')) > 40)
+     or exists (select 1 from jsonb_array_elements(p_leaders) l where jsonb_typeof(l) <> 'object' or length(coalesce(l->>'unit', '')) > 40
+                or length(coalesce(l->>'name', '')) > 80 or length(coalesce(l->>'post', '')) > 40 or length(coalesce(l->>'rank', '')) > 20)
+     or exists (select 1 from jsonb_each(p_members) m where m.key !~ '^[0-9a-f-]{36}$' or jsonb_typeof(m.value) <> 'string' or length(m.value #>> '{}') > 40) then
+    raise exception 'bad input';
+  end if;
+  insert into org2_public (owner, units, leaders, member_units, updated_at)
+  values (auth.uid(),
+    (select coalesce(jsonb_agg(jsonb_build_object('id', u->>'id', 'parent', coalesce(u->>'parent', ''), 'name', u->>'name', 'type', coalesce(u->>'type', ''))), '[]'::jsonb) from jsonb_array_elements(p_units) u),
+    (select coalesce(jsonb_agg(jsonb_build_object('unit', l->>'unit', 'name', l->>'name', 'post', coalesce(l->>'post', ''), 'rank', coalesce(l->>'rank', ''))), '[]'::jsonb) from jsonb_array_elements(p_leaders) l),
+    p_members, now())
+  on conflict (owner) do update set units = excluded.units, leaders = excluded.leaders, member_units = excluded.member_units, updated_at = now();
+end $$;
+
+-- আমার ঊর্ধ্বতন দায়িত্বশীল: যে কাঠামোয় আমি যুক্ত (org2_members), সেখানে আমার ইউনিট থেকে মূল পর্যন্ত প্রতিটি ইউনিটের দায়িত্বশীল
+create or replace function public.org2_my_chain() returns jsonb
+language plpgsql security definer stable set search_path = public, pg_temp as $$
+declare
+  me uuid := auth.uid();
+  r record;
+  cur text;
+  u jsonb;
+  chain jsonb;
+  out jsonb := '[]'::jsonb;
+  i int;
+begin
+  if me is null then raise exception 'login required'; end if;
+  for r in
+    select p.owner, p.units, p.leaders, p.member_units ->> me::text as unit_id, coalesce(pr.name, '') as owner_name
+    from org2_public p
+    join org2_members m on m.owner = p.owner and m.member = me
+    left join profiles pr on pr.id = p.owner
+    where p.member_units ? me::text
+  loop
+    chain := '[]'::jsonb;
+    cur := r.unit_id;
+    i := 0;
+    while cur is not null and cur <> '' and i < 12 loop
+      select x into u from jsonb_array_elements(r.units) x where x->>'id' = cur limit 1;
+      exit when u is null;
+      chain := jsonb_build_array(jsonb_build_object(
+        'name', u->>'name', 'type', u->>'type', 'mine', i = 0,
+        'leaders', coalesce((select jsonb_agg(jsonb_build_object('name', l->>'name', 'post', l->>'post', 'rank', l->>'rank'))
+                             from jsonb_array_elements(r.leaders) l where l->>'unit' = cur), '[]'::jsonb))) || chain;
+      cur := u->>'parent';
+      i := i + 1;
+    end loop;
+    if jsonb_array_length(chain) > 0 then
+      out := out || jsonb_build_array(jsonb_build_object('owner', r.owner, 'owner_name', r.owner_name, 'chain', chain));
+    end if;
+  end loop;
+  return out;
+end $$;
+revoke execute on function public.org2_publish(jsonb, jsonb, jsonb), public.org2_my_chain() from public, anon;
+grant execute on function public.org2_publish(jsonb, jsonb, jsonb), public.org2_my_chain() to authenticated;

@@ -7,6 +7,7 @@ import { useNav } from '../nav';
 import { encodePayload, SignKind, useIdentity } from '../sign';
 import { PROFILE_KEY, useDoc } from '../store';
 import { C, F } from '../theme';
+import { keep } from '../palette';
 import { Btn, Card, Header, Rise, s } from '../ui';
 
 /** জনশক্তির ফোনে: দায়িত্বশীলকে দেখানোর QR, তারপর তাঁর উত্তর-QR স্ক্যান */
@@ -25,7 +26,7 @@ export default function Qr({ k, ym }: { k: SignKind; ym: string }) {
         <Card style={{ alignItems: 'center' }}>
           {code ? (
             <View style={st.qrBox} accessible accessibilityLabel="দায়িত্বশীলকে দেখানোর QR কোড">
-              <QRCode value={encodePayload({ t: 'rq', c: code, n: profile.name ?? '', k, ym })} size={230} color={C.navy} backgroundColor={C.white} />
+              <QRCode value={encodePayload({ t: 'rq', c: code, n: profile.name ?? '', k, ym })} size={230} color={keep('#0B2434')} backgroundColor={keep('#FFFFFF')} quietZone={10} />
             </View>
           ) : null}
           <Text style={st.code}>{code ?? '…'}</Text>

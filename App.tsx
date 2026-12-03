@@ -55,7 +55,8 @@ import { ProductList, ShopHome, ShopSearch } from './src/screens/shop/Shop';
 import { People, PersonScreen } from './src/screens/Org';
 import ProgressScreen from './src/screens/Progress';
 import { pingVersion, UpdatePrompt } from './src/update';
-import { syncNamazWidget } from './src/namazWidget';
+import { publishOrg } from './src/org';
+import { NamazWidgetSync } from './src/namazWidgetSync';
 import { Boundary, CrashInfo, crashText, takeLastCrash } from './src/crash';
 import { OrgMessagesScreen, OrgMsgScreen, OrgSendScreen } from './src/screens/OrgMessages';
 import { refreshInbox, refreshUnread } from './src/orgmsg';
@@ -236,8 +237,8 @@ function Main() {
     refreshUnread().catch(() => {});
     // এই ফোনের সংস্করণ সার্ভারে (অ্যাডমিন দেখেন কে আপডেট করেছেন)
     pingVersion().catch(() => {});
-    // নামাজের উইজেট (চালু থাকলে) — পরের জামায়াতের লেখা টাটকা
-    AsyncStorage.getItem('namaz').then((raw) => syncNamazWidget(raw ? JSON.parse(raw) : undefined)).catch(() => {});
+    // কাঠামোর কঙ্কাল (যুক্ত জনশক্তিরা যেন নিজের ঊর্ধ্বতন দায়িত্বশীলদের দেখেন)
+    publishOrg().catch(() => {});
   });
 
   // পুশ নোটিফিকেশন: টোকেন জমা, আর নোটিফিকেশনে চাপলে নির্দিষ্ট পাতায় যাওয়া (অ্যাপ বন্ধ থেকে খুললেও)
@@ -317,6 +318,8 @@ function Main() {
       </BlurTargetView>
       {onTab ? <TabBar active={top.name} blurTarget={target} /> : null}
       <PromoGate ready={fresh} />
+      {/* নোটিফিকেশনের নামাজ-উইজেটে দেওয়া অবস্থা রিপোর্টে বসায় */}
+      <NamazWidgetSync />
       <UpdatePrompt />
       <LastCrash />
     </NavCtx.Provider>

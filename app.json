@@ -2,14 +2,14 @@
   "expo": {
     "name": "ব্যক্তিগত রিপোর্ট",
     "slug": "report-app",
-    "version": "1.2.0",
+    "version": "1.2.1",
     "orientation": "portrait",
     "icon": "./assets/icons/navy.png",
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.shahin.reportapp",
-      "buildNumber": "5",
+      "buildNumber": "6",
       "usesAppleSignIn": false,
       "config": {
         "usesNonExemptEncryption": false
@@ -41,7 +41,7 @@
         "android.permission.WRITE_EXTERNAL_STORAGE",
         "android.permission.SYSTEM_ALERT_WINDOW"
       ],
-      "versionCode": 5
+      "versionCode": 6
     },
     "web": {
       "favicon": "./assets/favicon.png"

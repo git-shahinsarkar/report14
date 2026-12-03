@@ -1,0 +1,19 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- ফোন চালু হলে উইজেট আবার দেখাতে (expo-notifications-ও এটি চায়) -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <application>
+        <!-- নোটিফিকেশনের ঘরে চাপ ও মাঝরাতে নতুন দিন — শুধু এই অ্যাপের ভেতর থেকে আসে, বাইরের কেউ পাঠাতে পারে না -->
+        <receiver
+            android:name="expo.modules.namazwidget.NamazTapReceiver"
+            android:exported="false" />
+        <!-- ফোন চালু বা অ্যাপ আপডেট হলে উইজেট ফিরিয়ে আনে; এই দুটি সিস্টেমের সংরক্ষিত বার্তা, অন্য অ্যাপ পাঠাতে পারে না -->
+        <receiver
+            android:name="expo.modules.namazwidget.NamazBootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

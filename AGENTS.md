@@ -44,3 +44,4 @@ Docs: https://docs.expo.dev/eas/index.md
 
 - Navigation is a small custom stack in `App.tsx` (`src/nav.tsx`), not Expo Router.
 - `modules/social-usage` is a local Android-only Expo module that reads social media screen time with `UsageStatsManager`.
+- `modules/namaz-widget` is a local Android-only Expo module: an ongoing notification with five prayer circles. Tapping a circle changes that prayer's status without opening the app (`NamazTapReceiver`); pending changes are applied to the daily report by `src/namazWidgetSync.tsx`.

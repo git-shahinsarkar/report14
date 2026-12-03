@@ -1,6 +1,7 @@
 import React from 'react';
 import Svg, { Path } from 'react-native-svg';
 import { C } from './theme';
+import { iconColor } from './palette';
 
 export const ICONS = {
   link: 'M10 14a4.5 4.5 0 0 0 6.4 0l3.2-3.2a4.5 4.5 0 0 0-6.4-6.4L12 5.6M14 10a4.5 4.5 0 0 0-6.4 0l-3.2 3.2a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2',
@@ -81,7 +82,7 @@ export type IconName = keyof typeof ICONS;
 export function Icon({ name, size = 22, color = C.blue, width = 1.8 }: { name: IconName; size?: number; color?: string; width?: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Path d={ICONS[name]} stroke={color} strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" />
+      <Path d={ICONS[name]} stroke={iconColor(color)} strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" />
     </Svg>
   );
 }

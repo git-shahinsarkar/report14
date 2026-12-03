@@ -9,7 +9,7 @@ import { Icon, IconName } from '../icons';
 import { useNav } from '../nav';
 import {
   addUnit, BLOOD, BRANCH_KINDS, cancelHandover, cancelJoin, chainOf, checkHandover, childLevels, childrenOf, claimHandover, createCode, decide, deletePerson,
-  deleteUnit, importLegacy, JoinRequest, legacyAvailable, Level, LEVELS, levelName, levelRank, loadInbox, Membership, movePerson, myStatus, MyRequest, normCode, OrgCode,
+  deleteUnit, importLegacy, JoinRequest, myChain, MyChain, legacyAvailable, Level, LEVELS, levelName, levelRank, loadInbox, Membership, movePerson, myStatus, MyRequest, normCode, OrgCode,
   OrgData, OrgPerson, OrgUnit, orgError, peekCode, CodePeek, peopleOf, POSTS, prettyCode, profileFromMemberships, RANKS, revokeCode, savePerson, searchOrg, sendJoin,
   startHandover, subtree, unitCounts, unitOf, unitType, updateUnit, useInbox, useOrg, usePhoto, leaveUnit,
 } from '../org';
@@ -17,6 +17,7 @@ import { pickPhoto, shrink } from '../photo';
 import { refreshInbox, useInboxMsgs } from '../orgmsg';
 import { PROFILE_KEY, useDoc, useStore } from '../store';
 import { C, F } from '../theme';
+import { keep } from '../palette';
 import { BottomBar, Btn, Card, Dialog, Header, Notice, Rise, s, useToast } from '../ui';
 import { PentagonBackdrop, PentagonMark } from '../pentagon';
 
@@ -221,6 +222,57 @@ function MyStatus() {
         </View>
       ))}
       <Text style={[st.wrapText, { fontSize: 12.5 }]}>অনুমোদনের পর আপনার দায়িত্ব ও শাখা প্রোফাইলে নিজে থেকে বসে যায়।</Text>
+      {memberships.length ? <LeaderChain /> : null}
+    </View>
+  );
+}
+
+/**
+ * আমার ঊর্ধ্বতন দায়িত্বশীল: নিজের ইউনিট থেকে ধাপে ধাপে ওপরের সব ইউনিটের দায়িত্বশীল (শুধু দায়িত্বশীল, জনশক্তি নয়;
+ * পাশের ইউনিটের কেউ নয়) — যেমন উপশাখা → ওয়ার্ড → থানা।
+ */
+function LeaderChain() {
+  const [list, setList] = useState<MyChain[] | null>(null);
+  useEffect(() => {
+    myChain().then(setList).catch(() => setList([]));
+  }, []);
+  if (list === null) return <ActivityIndicator color={C.blue} />;
+  if (!list.length) return <Text style={[st.wrapText, { fontSize: 12.5 }]}>আপনার দায়িত্বশীল কাঠামো হালনাগাদ করলে এখানে ঊর্ধ্বতন দায়িত্বশীলদের দেখা যাবে।</Text>;
+  return (
+    <View style={{ gap: 10, marginTop: 6 }}>
+      <Text style={st.section}>আমার ঊর্ধ্বতন দায়িত্বশীল</Text>
+      {list.map((o) => (
+        <View key={o.owner} style={st.chainCard}>
+          {[...o.chain].reverse().map((u, i, all) => (
+            <Appear key={i} i={i}>
+              <View style={st.chainRow}>
+                <View style={st.chainRail}>
+                  <View style={[st.chainDot, u.mine && { backgroundColor: C.sky, borderColor: C.sky }]} />
+                  {i < all.length - 1 ? <View style={st.chainLine} /> : null}
+                </View>
+                <View style={[st.grow, { paddingBottom: i < all.length - 1 ? 14 : 0, gap: 6 }]}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <Text style={st.chainUnit}>{u.name}</Text>
+                    <View style={[st.chainTag, u.mine && { backgroundColor: C.sky100 }]}>
+                      <Text style={[st.chainTagText, u.mine && { color: C.blue }]}>{u.mine ? 'আপনার ' + u.type : u.type}</Text>
+                    </View>
+                  </View>
+                  {u.leaders.length === 0 ? <Text style={st.wrapText}>দায়িত্বশীল যুক্ত হয়নি</Text> : null}
+                  {u.leaders.map((l, k) => (
+                    <View key={k} style={st.chainLeader}>
+                      <View style={st.chainAvatar}><Text style={st.chainInit}>{(l.name.trim()[0] ?? '?')}</Text></View>
+                      <View style={st.grow}>
+                        <Text style={st.memberTitle} numberOfLines={1}>{l.name || 'নাম নেই'}</Text>
+                        <Text style={st.wrapText} numberOfLines={1}>{[l.post, l.rank].filter(Boolean).join(' · ')}</Text>
+                      </View>
+                    </View>
+                  ))}
+                </View>
+              </View>
+            </Appear>
+          ))}
+        </View>
+      ))}
     </View>
   );
 }
@@ -307,7 +359,7 @@ function Welcome({ org }: { org: OrgData }) {
             </View>
             <View style={st.grow}>
               <Text style={st.actionTitle}>কাঠামো তৈরি করুন</Text>
-              <Text style={st.wrapText}>নিজের ইউনিট বানিয়ে দায়িত্বশীল, জনশক্তি ও নিচের ইউনিট যোগ করুন</Text>
+              <Text style={st.wrapText}>নিজের ইউনিট বানিয়ে দায়িত্বশীল, জনশক্তি ও অধীন ইউনিট (ওয়ার্ড, উপশাখা) যোগ করুন</Text>
             </View>
             <Icon name="right" size={20} width={2} color={C.muted} />
           </Pressable>
@@ -424,10 +476,14 @@ export function UnitScreen({ id, root }: { id: string; root?: boolean }) {
   };
   const openPerson = (p: OrgPerson) => (edit ? nav.go({ name: 'orgPerson', unit: unit.id, id: p.id }) : nav.go({ name: 'orgPersonView', id: p.id }));
   const found = searching && root ? searchOrg(org, q, unit.id) : null;
+  // "নিচের ইউনিট" নয় — নিচের স্তরের আসল নাম (থানার ভেতরে "ওয়ার্ড", ওয়ার্ডের ভেতরে "উপশাখা")
+  const kidTypes = Array.from(new Set(kids.map((k) => unitType(k))));
+  const nextLevel = LEVELS[levelRank(unit.level) + 1];
+  const kidLabel = kidTypes.length ? kidTypes.join(' ও ') : nextLevel ? nextLevel.name : 'ইউনিট';
   const TABS: { id: Tab; label: string; n?: number }[] = [
     { id: 'resp', label: 'দায়িত্বশীল', n: resp.length + myInbox.filter((r) => r.kind === 'resp').length },
     { id: 'member', label: 'জনশক্তি', n: members.length + myInbox.filter((r) => r.kind === 'member').length },
-    { id: 'units', label: 'নিচের ইউনিট', n: kids.length },
+    ...(unit.level === 'sub' && !kids.length ? [] : [{ id: 'units' as Tab, label: kidLabel, n: kids.length }]),
   ];
 
   return (
@@ -612,13 +668,13 @@ export function UnitScreen({ id, root }: { id: string; root?: boolean }) {
                   {!kids.length ? (
                     <Empty
                       icon="tree"
-                      title="নিচে কোনো ইউনিট নেই"
-                      sub={unit.level === 'sub' ? 'উপশাখা সবচেয়ে নিচের স্তর।' : edit ? 'নিচের বোতাম থেকে ইউনিট যোগ করুন' : 'সম্পাদনা চালু করলে নিচের ইউনিট যোগ করা যাবে'}
+                      title={'কোনো ' + kidLabel + ' নেই'}
+                      sub={unit.level === 'sub' ? 'উপশাখা সবচেয়ে নিচের স্তর।' : edit ? 'নিচের বোতাম থেকে ' + kidLabel + ' যোগ করুন' : 'সম্পাদনা চালু করলে ' + kidLabel + ' যোগ করা যাবে'}
                       action={edit || unit.level === 'sub' ? undefined : { title: 'সম্পাদনা চালু করুন', onPress: toggleEdit }}
                     />
                   ) : null}
-                  {edit && unit.level !== 'sub' ? <AddButton title="নিচের ইউনিট যোগ করুন" onPress={() => nav.go({ name: 'orgUnitForm', parent: unit.id })} /> : null}
-                  {below > kids.length ? <Text style={[st.wrapText, { textAlign: 'center' }]}>সব মিলিয়ে নিচে {bn(below)}টি ইউনিট</Text> : null}
+                  {edit && unit.level !== 'sub' ? <AddButton title={kidLabel + ' যোগ করুন'} onPress={() => nav.go({ name: 'orgUnitForm', parent: unit.id })} /> : null}
+                  {below > kids.length ? <Text style={[st.wrapText, { textAlign: 'center' }]}>সব মিলিয়ে এর অধীনে {bn(below)}টি ইউনিট</Text> : null}
                 </>
               ) : null}
 
@@ -789,7 +845,7 @@ function CodeDialog({ code, onClose }: { code: OrgCode | null; onClose: () => vo
     <Dialog visible onClose={() => { setCopied(false); onClose(); }} title={code.kind === 'resp' ? 'দায়িত্বশীল যুক্ত করার কোড' : 'জনশক্তি যুক্ত করার কোড'}>
       <View style={{ alignItems: 'center', gap: 10 }}>
         <View style={st.qrBox}>
-          <QRCode value={'RPT-ORG:' + code.code} size={170} color={C.navy} backgroundColor={C.white} />
+          <QRCode value={'RPT-ORG:' + code.code} size={170} color={keep('#0B2434')} backgroundColor={keep('#FFFFFF')} quietZone={10} />
         </View>
         <Text style={st.bigCode}>{prettyCode(code.code)}</Text>
         <Text style={[s.muted, { textAlign: 'center' }]}>{(code.post || 'জনশক্তি') + ' · একবারই ব্যবহার করা যাবে · আর ' + left(code.expiresAt) + ' চলবে'}</Text>
@@ -840,7 +896,7 @@ export function UnitForm({ parent, id }: { parent?: string | null; id?: string }
   };
   return (
     <View style={s.screen}>
-      <Header title={existing ? 'ইউনিটের তথ্য' : parentUnit ? 'নিচের ইউনিট' : 'কাঠামো তৈরি'} subtitle={parentUnit ? parentUnit.name + '-এর নিচে' : existing ? unitType(existing) : 'সবার ওপরের ইউনিট দিয়ে শুরু করুন'} onBack={nav.back} />
+      <Header title={existing ? 'ইউনিটের তথ্য' : parentUnit ? (LEVELS[levelRank(parentUnit.level) + 1]?.name ?? 'নতুন ইউনিট') + ' যোগ' : 'কাঠামো তৈরি'} subtitle={parentUnit ? parentUnit.name + '-এর নিচে' : existing ? unitType(existing) : 'সবার ওপরের ইউনিট দিয়ে শুরু করুন'} onBack={nav.back} />
       <ScrollView contentContainerStyle={[s.body, { gap: 14 }]} keyboardShouldPersistTaps="handled">
         {!existing ? (
           <Card style={{ gap: 10 }}>
@@ -1445,7 +1501,7 @@ export function HandoverScreen({ mode }: { mode: 'give' | 'take' }) {
         {h ? (
           <Card style={{ alignItems: 'center', gap: 10 }}>
             <View style={st.qrBox}>
-              <QRCode value={'RPT-HANDOVER:' + h.code} size={180} color={C.navy} backgroundColor={C.white} />
+              <QRCode value={'RPT-HANDOVER:' + h.code} size={180} color={keep('#0B2434')} backgroundColor={keep('#FFFFFF')} quietZone={10} />
             </View>
             <Text style={st.bigCode}>{prettyCode(h.code)}</Text>
             <Text style={[s.muted, { textAlign: 'center' }]}>নতুন দায়িত্বশীলকে কোডটি দিন। আর {left(h.expiresAt)} চলবে। তিনি কোড দিলেই কাঠামো তাঁর ফোনে চলে যাবে এবং এই ফোন থেকে সরে যাবে।</Text>
@@ -1501,6 +1557,17 @@ export function HandoverScreen({ mode }: { mode: 'give' | 'take' }) {
 }
 
 const st = StyleSheet.create({
+  chainCard: { backgroundColor: C.white, borderRadius: 20, borderWidth: 1, borderColor: C.lineSoft, padding: 14 },
+  chainRow: { flexDirection: 'row', gap: 12 },
+  chainRail: { width: 16, alignItems: 'center' },
+  chainDot: { width: 14, height: 14, borderRadius: 7, borderWidth: 3, borderColor: C.blue, backgroundColor: C.white, marginTop: 4 },
+  chainLine: { flex: 1, width: 2, backgroundColor: C.line, marginTop: 2 },
+  chainUnit: { fontFamily: F.h6, fontSize: 15.5, color: C.navy },
+  chainTag: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8, backgroundColor: C.ground },
+  chainTagText: { fontFamily: F.b6, fontSize: 11.5, color: C.muted },
+  chainLeader: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 8, borderRadius: 12, backgroundColor: C.ground },
+  chainAvatar: { width: 34, height: 34, borderRadius: 17, backgroundColor: C.sky100, alignItems: 'center', justifyContent: 'center' },
+  chainInit: { fontFamily: F.h6, fontSize: 14, color: C.blue },
   pressed: { opacity: 0.88, transform: [{ scale: 0.985 }] },
   grow: { flex: 1, minWidth: 0 },
   wrapText: { fontFamily: F.b4, fontSize: 13.5, lineHeight: 21, color: C.muted, flexShrink: 1 },

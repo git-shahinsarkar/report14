@@ -20,6 +20,7 @@ import { SettingsSection, useNav } from '../nav';
 import { SIGN_FONTS, useIdentity, useMySign, useSigns } from '../sign';
 import { Doc, PROFILE_KEY, useDoc, useStore } from '../store';
 import { C, F } from '../theme';
+import { keep } from '../palette';
 import { Btn, Card, Dialog, FieldGrid, Group, Header, Notice, Rise, Row, s, SignText, THEMES, useSaved, useSetTheme, useThemeId } from '../ui';
 import { APP_VERSION, UpdateBody, useUpdate } from '../update';
 import { Feedback } from './Feedback';
@@ -85,20 +86,21 @@ export function ProfileHero() {
     <>
     <View style={st.hero}>
       <PentagonBackdrop />
+      {/* সম্পাদনার বোতাম কোণে ভাসমান — নাম তার পাশ ঘেঁষে এক লাইনে, বাকি লেখা বোতামের নিচ দিয়ে পুরো চওড়ায় */}
+      <Pressable onPress={() => nav.go({ name: 'settings', section: 'profile' })} accessibilityRole="button" accessibilityLabel="প্রোফাইল সম্পাদনা" hitSlop={6} style={({ pressed }) => [st.heroEdit, pressed && { opacity: 0.8 }]}>
+        <Icon name="pen" size={16} width={2.2} color={BRAND.ink} />
+      </Pressable>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
         <Pressable onPress={() => nav.go({ name: 'settings', section: 'profile' })} accessibilityRole="button" accessibilityLabel="প্রোফাইলের ছবি বদলান" style={st.heroRing}>
           <View style={st.heroAvatar}>
             {p.photo ? <Image source={{ uri: p.photo }} accessibilityLabel="প্রোফাইলের ছবি" style={st.heroPhoto} /> : <Icon name="user" size={32} color={BRAND.sub} />}
           </View>
         </Pressable>
-        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-          <Text style={st.heroName} numberOfLines={2}>{p.name || 'নাম লেখা হয়নি'}</Text>
+        <View style={{ flex: 1, minWidth: 0, gap: 2, paddingTop: 2 }}>
+          <Text style={[st.heroName, { marginRight: 40 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>{p.name || 'নাম লেখা হয়নি'}</Text>
           {sub ? <Text style={st.heroSub} numberOfLines={2}>{sub}</Text> : null}
-          {email ? <Text style={st.heroMail} numberOfLines={1}>{email}</Text> : null}
+          {email ? <Text style={st.heroMail} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{email}</Text> : null}
         </View>
-        <Pressable onPress={() => nav.go({ name: 'settings', section: 'profile' })} accessibilityRole="button" accessibilityLabel="প্রোফাইল সম্পাদনা" hitSlop={4} style={({ pressed }) => [st.heroEdit, pressed && { opacity: 0.8 }]}>
-          <Icon name="pen" size={17} width={2.2} color={BRAND.ink} />
-        </Pressable>
       </View>
       {facts.length ? (
         <View style={st.heroChips}>
@@ -122,7 +124,7 @@ export function ProfileHero() {
     <Dialog visible={qr} onClose={() => { setQr(false); setCopied(false); }} title="আমার পরিচয় কোড">
       <View style={{ alignItems: 'center', gap: 12 }}>
         <View style={st.qrBox} accessible accessibilityLabel="পরিচয় কোডের QR">
-          {code ? <QRCode value={'RPT-ID:' + code} size={210} color={C.navy} backgroundColor={C.white} /> : null}
+          {code ? <QRCode value={'RPT-ID:' + code} size={210} color={keep('#0B2434')} backgroundColor={keep('#FFFFFF')} quietZone={10} /> : null}
         </View>
         <Text style={st.qrName}>{p.name || ''}</Text>
         <Text style={st.qrCode}>{code ?? ''}</Text>
@@ -430,11 +432,11 @@ function ThemePicker() {
           return (
             <Pressable key={t.id} onPress={() => setTheme(t.id)} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={t.name} style={[st.logoRow, on && st.picked]}>
               {/* থিমের ছোট নমুনা: হেডার, কার্ড ও মেনু */}
-              <View style={[st.swatch, { backgroundColor: dk ? '#0A141B' : glass ? '#BFE3F5' : '#F3F8FB' }]}>
+              <View style={[st.swatch, { backgroundColor: keep(dk ? '#0A141B' : glass ? '#BFE3F5' : '#F3F8FB') }]}>
                 {glass ? <View style={st.swatchGlow} /> : null}
-                <View style={[st.swatchHead, glass ? st.swatchGlass : { backgroundColor: dk ? '#16242E' : '#0B2434' }]} />
-                <View style={[st.swatchCard, glass ? st.swatchGlass : { backgroundColor: dk ? '#1A2A35' : '#FFFFFF' }]} />
-                <View style={[st.swatchTab, glass ? st.swatchGlass : { backgroundColor: dk ? '#1A2A35' : '#FFFFFF', borderWidth: 1, borderColor: dk ? '#2A3E4B' : '#D5E3EB' }]} />
+                <View style={[st.swatchHead, glass ? st.swatchGlass : { backgroundColor: keep(dk ? '#16242E' : '#0B2434') }]} />
+                <View style={[st.swatchCard, glass ? st.swatchGlass : { backgroundColor: keep(dk ? '#1A2A35' : '#FFFFFF') }]} />
+                <View style={[st.swatchTab, glass ? st.swatchGlass : { backgroundColor: keep(dk ? '#1A2A35' : '#FFFFFF'), borderWidth: 1, borderColor: keep(dk ? '#2A3E4B' : '#D5E3EB') }]} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={st.logoName}>{t.name}</Text>
@@ -669,7 +671,7 @@ const st = StyleSheet.create({
   heroChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   heroChip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.08)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)', maxWidth: '100%' },
   heroChipText: { fontFamily: F.b5, fontSize: 12.5, color: '#E3F3FA' },
-  heroEdit: { width: 44, height: 44, borderRadius: 22, alignSelf: 'flex-start', backgroundColor: 'rgba(8,26,38,0.55)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.22)', alignItems: 'center', justifyContent: 'center' },
+  heroEdit: { position: 'absolute', top: 14, right: 14, zIndex: 2, width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(8,26,38,0.55)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.22)', alignItems: 'center', justifyContent: 'center' },
   qrChip: { width: 54, height: 54, borderRadius: 17, backgroundColor: BRAND.sky, alignItems: 'center', justifyContent: 'center' },
   qrBox: { padding: 14, backgroundColor: C.white, borderRadius: 20, borderWidth: 1, borderColor: C.line },
   qrName: { fontFamily: F.h6, fontSize: 18, color: C.navy },
