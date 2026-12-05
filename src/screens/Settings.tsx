@@ -24,6 +24,7 @@ import { keep } from '../palette';
 import { Btn, Card, Dialog, FieldGrid, Group, Header, Notice, Rise, Row, s, SignText, THEMES, useSaved, useSetTheme, useThemeId } from '../ui';
 import { APP_VERSION, UpdateBody, useUpdate } from '../update';
 import { Feedback } from './Feedback';
+import { useSetLang, useT } from '../i18n';
 
 const TITLES: Record<SettingsSection, string> = {
   profile: 'প্রোফাইল সম্পাদনা',
@@ -34,6 +35,16 @@ const TITLES: Record<SettingsSection, string> = {
   signers: 'যাঁরা সিগনেচার দিয়েছেন',
   update: 'অ্যাপ আপডেট',
   feedback: 'মতামত ও সমস্যা জানান',
+};
+const TITLES_EN: Record<SettingsSection, string> = {
+  profile: 'Edit profile',
+  sign: 'My signature',
+  logo: 'App logo',
+  theme: 'Theme',
+  backup: 'Google Drive backup',
+  signers: 'People who signed',
+  update: 'App update',
+  feedback: 'Feedback & problems',
 };
 
 /** তারিখ ও সময়, যেমন "১৬ নভেম্বর ২০২৬, ২২:৩০" */
@@ -46,11 +57,12 @@ function stamp(ms: number): string {
 /** সেটিং: section না দিলে মূল তালিকা, দিলে সেই অংশের পাতা */
 export default function Settings({ section }: { section?: SettingsSection }) {
   const nav = useNav();
+  const t = useT();
   const insets = useSafeAreaInsets();
   const pad = { paddingBottom: Math.max(insets.bottom, 16) + 8 };
   return (
     <View style={s.screen}>
-      <Header title={section ? TITLES[section] : 'সেটিং'} onBack={nav.back} />
+      <Header title={section ? (t.lang === 'en' ? TITLES_EN[section] : TITLES[section]) : t('সেটিং', 'Settings')} onBack={nav.back} />
       <Rise>
         <ScrollView contentContainerStyle={[s.body, pad]} keyboardShouldPersistTaps="handled">
           {section === 'profile' ? <ProfileForm /> : section === 'sign' ? <SignForm /> : section === 'logo' ? <LogoPicker /> : section === 'theme' ? <ThemePicker /> : section === 'backup' ? <Backup /> : section === 'signers' ? <Signers /> : section === 'update' ? <UpdatePage /> : section === 'feedback' ? <Feedback /> : <Menu />}
@@ -159,49 +171,71 @@ export function SettingsList() {
   }, []);
 
   const online = email !== '';
+  const t = useT();
+  const setLang = useSetLang();
 
   return (
     <>
-      <Group title="অ্যাকাউন্ট">
-        <Row icon="user" tint="#0A6A94" title="প্রোফাইল সম্পাদনা" sub="নাম, ছবি, সাংগঠনিক মান, শিক্ষাপ্রতিষ্ঠান" onPress={() => nav.go({ name: 'settings', section: 'profile' })} />
-        <Row icon="pen" tint="#0A6A94" title="আমার সিগনেচার" sub={mine.text ? 'ঠিক করা আছে' : 'এখনো ঠিক করা হয়নি'} onPress={() => nav.go({ name: 'settings', section: 'sign' })} last />
+      <Group title={t('ভাষা', 'Language')}>
+        <View style={st.langRow}>
+          <View style={[st.langIcon]}><Icon name="globe" size={20} color="#0A6A94" /></View>
+          <View style={{ flex: 1 }}>
+            <Text style={st.langTitle}>{t('অ্যাপের ভাষা', 'App language')}</Text>
+            <Text style={s.muted}>{t('ইংরেজি ধাপে ধাপে আসছে', 'English is being added step by step')}</Text>
+          </View>
+          <View style={st.langSeg} accessibilityRole="radiogroup">
+            {([['bn', 'বাংলা'], ['en', 'English']] as const).map(([id, label]) => {
+              const on = t.lang === id;
+              return (
+                <Pressable key={id} onPress={() => setLang(id)} accessibilityRole="radio" accessibilityState={{ checked: on }} style={[st.langBtn, on && st.langBtnOn]}>
+                  <Text style={[st.langBtnText, on && { color: C.white }]}>{label}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
       </Group>
 
-      <Group title="সংগঠন">
-        <Row icon="tree" tint="#7C3AED" title="সাংগঠনিক কাঠামো" sub="কেন্দ্র থেকে উপশাখা: ইউনিট, দায়িত্বশীল ও জনশক্তি" onPress={() => nav.go({ name: 'org' })} />
-        <Row icon="users" tint="#7C3AED" title="যাঁরা সিগনেচার দিয়েছেন" sub={bn(Object.keys(signers).length) + ' জন'} onPress={() => nav.go({ name: 'settings', section: 'signers' })} last />
+      <Group title={t('অ্যাকাউন্ট', 'Account')}>
+        <Row icon="user" tint="#0A6A94" title={t('প্রোফাইল সম্পাদনা', 'Edit profile')} sub={t('নাম, ছবি, সাংগঠনিক মান, শিক্ষাপ্রতিষ্ঠান', 'Name, photo, rank, institution')} onPress={() => nav.go({ name: 'settings', section: 'profile' })} />
+        <Row icon="pen" tint="#0A6A94" title={t('আমার সিগনেচার', 'My signature')} sub={mine.text ? t('ঠিক করা আছে', 'Set') : t('এখনো ঠিক করা হয়নি', 'Not set yet')} onPress={() => nav.go({ name: 'settings', section: 'sign' })} last />
       </Group>
 
-      <Group title="অ্যাপ">
-        <Row icon="moon" tint="#0F766E" title="থিম" sub={THEMES.find((x) => x.id === themeId)?.name} onPress={() => nav.go({ name: 'settings', section: 'theme' })} />
-        <Row icon="namaz" tint="#0F766E" title="নামাজের সেটিং" sub="মসজিদের জামায়াতের সময়" onPress={() => nav.go({ name: 'namaz' })} />
-        <Row icon="image" tint="#0F766E" title="অ্যাপের লোগো" sub={LOGOS.find((l) => l.id === logoId)?.name} onPress={() => nav.go({ name: 'settings', section: 'logo' })} />
+      <Group title={t('সংগঠন', 'Organisation')}>
+        <Row icon="tree" tint="#7C3AED" title={t('সাংগঠনিক কাঠামো', 'Organisation structure')} sub={t('কেন্দ্র থেকে উপশাখা: ইউনিট, দায়িত্বশীল ও জনশক্তি', 'From centre to sub-unit: units, leaders and members')} onPress={() => nav.go({ name: 'org' })} />
+        <Row icon="users" tint="#7C3AED" title={t('যাঁরা সিগনেচার দিয়েছেন', 'People who signed')} sub={t.n(Object.keys(signers).length) + t(' জন', ' people')} onPress={() => nav.go({ name: 'settings', section: 'signers' })} last />
+      </Group>
+
+      <Group title={t('অ্যাপ', 'App')}>
+        <Row icon="moon" tint="#0F766E" title={t('থিম', 'Theme')} sub={THEMES.find((x) => x.id === themeId)?.name} onPress={() => nav.go({ name: 'settings', section: 'theme' })} />
+        <Row icon="namaz" tint="#0F766E" title={t('নামাজের সেটিং', 'Prayer settings')} sub={t('মসজিদের জামায়াতের সময়', 'Mosque congregation times')} onPress={() => nav.go({ name: 'namaz' })} />
+        <Row icon="image" tint="#0F766E" title={t('অ্যাপের লোগো', 'App logo')} sub={LOGOS.find((l) => l.id === logoId)?.name} onPress={() => nav.go({ name: 'settings', section: 'logo' })} />
         <Row
           icon="cloud"
           tint="#0F766E"
-          title="Google Drive ব্যাকআপ"
-          sub={(auto?.on ? 'প্রতিদিন ' + clock(auto.time) + '-এ নিজে থেকে · ' : '') + (last ? 'শেষ: ' + stamp(last) : 'এখনো ব্যাকআপ নেওয়া হয়নি')}
+          title={t('Google Drive ব্যাকআপ', 'Google Drive backup')}
+          sub={(auto?.on ? t('প্রতিদিন ' + clock(auto.time) + '-এ নিজে থেকে · ', 'Daily at ' + Math.floor(auto.time / 60) + ':' + String(auto.time % 60).padStart(2, '0') + ' · ') : '') + (last ? t('শেষ: ', 'Last: ') + stamp(last) : t('এখনো ব্যাকআপ নেওয়া হয়নি', 'No backup yet'))}
           onPress={() => nav.go({ name: 'settings', section: 'backup' })}
         />
         <Row
           icon="refresh"
           tint="#0F766E"
-          title="অ্যাপ আপডেট"
-          sub={upd.due ? 'নতুন সংস্করণ ' + upd.u?.latest + ' এসেছে — চাপ দিয়ে আপডেট করুন' : 'আপনি সর্বশেষ সংস্করণে আছেন (' + APP_VERSION + ')'}
+          title={t('অ্যাপ আপডেট', 'App update')}
+          sub={upd.due ? t('নতুন সংস্করণ ' + upd.u?.latest + ' এসেছে — চাপ দিয়ে আপডেট করুন', 'Version ' + upd.u?.latest + ' is available — tap to update') : t('আপনি সর্বশেষ সংস্করণে আছেন (' + APP_VERSION + ')', 'You are on the latest version (' + APP_VERSION + ')')}
           dot={upd.due}
           onPress={() => nav.go({ name: 'settings', section: 'update' })}
         />
-        <Row icon="chat" tint="#0F766E" title="মতামত ও সমস্যা জানান" sub="বাগ রিপোর্ট, নতুন ফিচার বা কোনো পরামর্শ" onPress={() => nav.go({ name: 'settings', section: 'feedback' })} last />
+        <Row icon="chat" tint="#0F766E" title={t('মতামত ও সমস্যা জানান', 'Feedback & problems')} sub={t('বাগ রিপোর্ট, নতুন ফিচার বা কোনো পরামর্শ', 'Bug reports, feature ideas or suggestions')} onPress={() => nav.go({ name: 'settings', section: 'feedback' })} last />
       </Group>
 
-      <Group title="নিরাপত্তা">
+      <Group title={t('নিরাপত্তা', 'Security')}>
         <Row
           icon="lock"
           tint="#B45309"
-          title="অ্যাপ লক"
-          sub={lock.enabled ? 'চালু: খুলতে আঙুলের ছাপ, চেহারা বা পিন লাগবে' : 'বন্ধ: চালু করলে অন্য কেউ আপনার রিপোর্ট খুলতে পারবে না'}
+          title={t('অ্যাপ লক', 'App lock')}
+          sub={lock.enabled ? t('চালু: খুলতে আঙুলের ছাপ, চেহারা বা পিন লাগবে', 'On: fingerprint, face or PIN needed to open') : t('বন্ধ: চালু করলে অন্য কেউ আপনার রিপোর্ট খুলতে পারবে না', 'Off: turn on so nobody else can open your reports')}
           onPress={() => toggleLock(!lock.enabled)}
-          right={<Switch value={lock.enabled} onValueChange={toggleLock} trackColor={{ true: C.blue, false: C.line }} thumbColor={C.white} accessibilityLabel="অ্যাপ লক" />}
+          right={<Switch value={lock.enabled} onValueChange={toggleLock} trackColor={{ true: C.blue, false: C.line }} thumbColor={C.white} accessibilityLabel={t('অ্যাপ লক', 'App lock')} />}
           last
         />
       </Group>
@@ -209,21 +243,21 @@ export function SettingsList() {
 
       {online ? (
         <Group>
-          <Row icon="logout" title="লগআউট" sub="রিপোর্ট এই ফোনেই থেকে যাবে" onPress={() => setAsking(true)} danger last />
+          <Row icon="logout" title={t('লগআউট', 'Log out')} sub={t('রিপোর্ট এই ফোনেই থেকে যাবে', 'Your reports stay on this phone')} onPress={() => setAsking(true)} danger last />
         </Group>
       ) : authConfigured ? (
-        <Btn title="Google দিয়ে লগইন করুন" onPress={async () => { if (!(await googleLogin())) currentUser().then((u) => setEmail(u?.email ?? '')); }} />
+        <Btn title={t('Google দিয়ে লগইন করুন', 'Sign in with Google')} onPress={async () => { if (!(await googleLogin())) currentUser().then((u) => setEmail(u?.email ?? '')); }} />
       ) : null}
 
       <View style={st.footer}>
-        <Text style={st.footerName}>ব্যক্তিগত রিপোর্ট</Text>
-        <Text style={s.muted}>সংস্করণ {APP_VERSION}</Text>
+        <Text style={st.footerName}>{t('ব্যক্তিগত রিপোর্ট', 'Personal Report')}</Text>
+        <Text style={s.muted}>{t('সংস্করণ ', 'Version ')}{APP_VERSION}</Text>
       </View>
 
-      <Dialog visible={asking} onClose={() => setAsking(false)} title="লগআউট করবেন?">
-        <Text style={st.text}>আপনার রিপোর্ট এই ফোনেই থাকবে। আবার লগইন করলে একই পরিচয় কোড ফিরে পাবেন।</Text>
-        <Btn title="লগআউট" onPress={() => { setAsking(false); signOut(); }} />
-        <Btn kind="outline" title="থাক" onPress={() => setAsking(false)} />
+      <Dialog visible={asking} onClose={() => setAsking(false)} title={t('লগআউট করবেন?', 'Log out?')}>
+        <Text style={st.text}>{t('আপনার রিপোর্ট এই ফোনেই থাকবে। আবার লগইন করলে একই পরিচয় কোড ফিরে পাবেন।', 'Your reports stay on this phone. Sign in again to get the same ID code back.')}</Text>
+        <Btn title={t('লগআউট', 'Log out')} onPress={() => { setAsking(false); signOut(); }} />
+        <Btn kind="outline" title={t('থাক', 'Cancel')} onPress={() => setAsking(false)} />
       </Dialog>
     </>
   );
@@ -706,5 +740,12 @@ const st = StyleSheet.create({
   hint: { fontFamily: F.b4, fontSize: 13, lineHeight: 20, color: C.amberText, backgroundColor: C.amberBg, borderRadius: 12, padding: 10 },
   status: { width: 48, height: 48, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   footer: { alignItems: 'center', gap: 2, paddingTop: 8, paddingBottom: 4 },
+  langRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 12 },
+  langIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: C.sky100, alignItems: 'center', justifyContent: 'center' },
+  langTitle: { fontFamily: F.b6, fontSize: 15, color: C.navy, lineHeight: 22 },
+  langSeg: { flexDirection: 'row', backgroundColor: C.lineSoft, borderRadius: 20, padding: 3 },
+  langBtn: { minHeight: 36, paddingHorizontal: 12, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  langBtnOn: { backgroundColor: C.blue },
+  langBtnText: { fontFamily: F.b6, fontSize: 13.5, color: C.navy },
   footerName: { fontFamily: F.h6, fontSize: 14, color: C.navy2 },
 });

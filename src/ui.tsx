@@ -6,7 +6,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { bn, dateKey, MONTHS_SHORT, num } from './bn';
 import { filledCount, SLOT_COUNT, type Stat } from './calc';
 import type { Field } from './forms';
-import { Icon, IconName } from './icons';
+import { DeenIcon, Icon, IconName } from './icons';
+import { useT } from './i18n';
 import { useLock } from './lock';
 import { useNav } from './nav';
 import { useRemote } from './remote';
@@ -506,14 +507,19 @@ export function Accordion({ icon, title, sub, open, onToggle, children }: { icon
   );
 }
 
-type Tab = { name: 'home' | 'month' | 'plan' | 'shop' | 'profile'; label: string; icon: IconName; slot: number };
-const TABS: Tab[] = [
-  { name: 'home', label: 'হোম', icon: 'home', slot: 0 },
-  { name: 'month', label: 'মাস', icon: 'calendar', slot: 1 },
-  { name: 'plan', label: 'পরিকল্পনা', icon: 'target', slot: 3 },
-  // রুটের নাম 'profile' আগের মতোই, পাতাটি এখন সেটিং (প্রোফাইল ওপরে)
-  { name: 'profile', label: 'সেটিং', icon: 'gear', slot: 4 },
+type TabName = 'home' | 'month' | 'plan' | 'shop' | 'profile' | 'quran' | 'hadith' | 'seerah';
+type Tab = { name: TabName; bn: string; en: string; icon: IconName | 'quranD' | 'hadithD' };
+const HOME_TAB: Tab = { name: 'home', bn: 'হোম', en: 'Home', icon: 'home' };
+const MONTH_TAB: Tab = { name: 'month', bn: 'মাস', en: 'Month', icon: 'calendar' };
+const PLAN_TAB: Tab = { name: 'plan', bn: 'পরিকল্পনা', en: 'Plan', icon: 'target' };
+/** "আরো" চাপলে যে ঘরগুলো আসে; রুটের নাম 'profile' = সেটিং পাতা (প্রোফাইল ওপরে) */
+const MORE_TABS: Tab[] = [
+  { name: 'quran', bn: 'কুরআন', en: 'Quran', icon: 'quranD' },
+  { name: 'hadith', bn: 'হাদীস', en: 'Hadith', icon: 'hadithD' },
+  { name: 'seerah', bn: 'সীরাহ', en: 'Seerah', icon: 'headphones' },
+  { name: 'profile', bn: 'সেটিং', en: 'Settings', icon: 'gear' },
 ];
+const MORE_NAMES: string[] = MORE_TABS.map((x) => x.name);
 
 const RING = 56;
 const RING_W = 3.5;
@@ -576,47 +582,104 @@ function TodayFab({ onPress }: { onPress: () => void }) {
   );
 }
 
-function TabItem({ tab, on }: { tab: Tab; on: boolean }) {
+function TabIcon({ tab, on }: { tab: Tab; on: boolean }) {
+  const color = on ? C.blue : C.muted;
+  if (tab.icon === 'quranD') return <DeenIcon kind="quran" size={21} color={color} />;
+  if (tab.icon === 'hadithD') return <DeenIcon kind="hadith" size={21} color={color} gap={on ? C.sky100 : C.white} />;
+  return <Icon name={tab.icon} size={20} color={color} />;
+}
+
+function TabItem({ tab, on, label, anim }: { tab: Tab; on: boolean; label: string; anim: Animated.Value }) {
   const nav = useNav();
   const lift = useRef(new Animated.Value(on ? 1 : 0)).current;
   useEffect(() => {
     Animated.spring(lift, { toValue: on ? 1 : 0, useNativeDriver: true, damping: 12, stiffness: 200, mass: 0.8 }).start();
   }, [on, lift]);
   return (
-    <Pressable onPress={() => nav.go({ name: tab.name })} accessibilityRole="tab" accessibilityState={{ selected: on }} style={s.tab}>
-      <Animated.View style={{ transform: [{ scale: lift.interpolate({ inputRange: [0, 1], outputRange: [1, 1.12] }) }] }}>
-        <Icon name={tab.icon} size={20} color={on ? C.blue : C.muted} />
-      </Animated.View>
-      <Text style={[s.tabText, on && { color: C.blue, fontFamily: F.b6 }]}>{tab.label}</Text>
-    </Pressable>
+    <Animated.View
+      style={[
+        s.tabCell,
+        {
+          opacity: anim,
+          transform: [
+            { translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [24, 0] }) },
+            { scale: anim.interpolate({ inputRange: [0, 1], outputRange: [0.8, 1] }) },
+          ],
+        },
+      ]}
+    >
+      <Pressable onPress={() => nav.go({ name: tab.name })} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={label} style={s.tab}>
+        <Animated.View style={{ transform: [{ scale: lift.interpolate({ inputRange: [0, 1], outputRange: [1, 1.12] }) }] }}>
+          <TabIcon tab={tab} on={on} />
+        </Animated.View>
+        <Text style={[s.tabText, on && { color: C.blue, fontFamily: F.b6 }]} numberOfLines={1}>{label}</Text>
+      </Pressable>
+    </Animated.View>
   );
 }
 
+const springTo = (v: Animated.Value, to: number, delay: number) =>
+  Animated.sequence([Animated.delay(delay), Animated.spring(v, { toValue: to, useNativeDriver: true, damping: 14, stiffness: 190, mass: 0.8 })]);
+
 /**
- * নিচের মেনু। App.tsx-এ একবারই বসানো হয়, তাই ট্যাব বদলালে
- * পেছনের হালকা আকাশি ঘরটি স্প্রিংয়ের মতো গড়িয়ে নতুন ট্যাবে যায়।
+ * নিচের মেনু। App.tsx-এ একবারই বসানো হয়, তাই ট্যাব বদলালে পেছনের হালকা আকাশি ঘরটি স্প্রিংয়ের মতো গড়িয়ে নতুন ট্যাবে যায়।
+ * ডানের "আরো" চাপলে হোম–মাস–প্লাস–পরিকল্পনা একে একে নেমে মিলিয়ে যায়, আর কুরআন–হাদীস–সীরাহ–সেটিং ঢেউয়ের মতো
+ * উঠে আসে; বোতামটি ঘুরে ✕ হয়। ✕ চাপলে উল্টোভাবে আগের মেনু ফেরে।
  */
 export function TabBar({ active, blurTarget }: { active: string; blurTarget?: React.RefObject<React.ComponentRef<typeof View> | null> }) {
   const nav = useNav();
+  const t = useT();
   const insets = useSafeAreaInsets();
   const glass = useGlass();
   const remote = useRemote();
   // দূর থেকে শপ চালু হলে তৃতীয় ঘরে "পরিকল্পনা"-র বদলে শপ
-  const tabs: Tab[] = remote.shopTab ? [TABS[0], TABS[1], { name: 'shop', label: remote.shopTitle, icon: 'shopBag', slot: 3 }, TABS[3]] : TABS;
+  const third: Tab = remote.shopTab ? { name: 'shop', bn: remote.shopTitle, en: remote.shopTitle, icon: 'shopBag' } : PLAN_TAB;
+  const main = [HOME_TAB, MONTH_TAB, third];
+
+  const [more, setMore] = useState(MORE_NAMES.includes(active));
+  useEffect(() => {
+    setMore(MORE_NAMES.includes(active));
+  }, [active]);
+
+  // প্রতিটি ঘরের নিজের অ্যানিমেশন: ০ = লুকানো, ১ = দেখা যাচ্ছে (মূল মেনুর ৩য়টি = প্লাস বোতাম)
+  const mainA = useRef([0, 1, 2, 3].map(() => new Animated.Value(more ? 0 : 1))).current;
+  const moreA = useRef([0, 1, 2, 3].map(() => new Animated.Value(more ? 1 : 0))).current;
+  const rot = useRef(new Animated.Value(more ? 1 : 0)).current;
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    Animated.parallel([
+      ...mainA.map((v, i) => springTo(v, more ? 0 : 1, more ? i * 30 : 150 + (3 - i) * 40)),
+      ...moreA.map((v, i) => springTo(v, more ? 1 : 0, more ? 110 + i * 50 : (3 - i) * 25)),
+      Animated.spring(rot, { toValue: more ? 1 : 0, useNativeDriver: true, damping: 13, stiffness: 180 }),
+    ]).start();
+  }, [more, mainA, moreA, rot]);
+
+  const slot = more
+    ? MORE_TABS.findIndex((x) => x.name === active)
+    : active === 'home' ? 0 : active === 'month' ? 1 : active === third.name ? 3 : -1;
   const [width, setWidth] = useState(0);
-  const slot = tabs.find((t) => t.name === active)?.slot ?? 0;
-  const x = useRef(new Animated.Value(slot)).current;
+  const x = useRef(new Animated.Value(Math.max(slot, 0))).current;
+  const pillO = useRef(new Animated.Value(slot >= 0 ? 1 : 0)).current;
   const stretch = useRef(new Animated.Value(1)).current;
   useEffect(() => {
-    Animated.parallel([
-      Animated.spring(x, { toValue: slot, useNativeDriver: true, damping: 15, stiffness: 170, mass: 0.9 }),
-      Animated.sequence([
-        Animated.timing(stretch, { toValue: 1.18, duration: 110, easing: Easing.out(Easing.quad), useNativeDriver: true }),
-        Animated.spring(stretch, { toValue: 1, useNativeDriver: true, damping: 9, stiffness: 200 }),
-      ]),
-    ]).start();
-  }, [slot, x, stretch]);
+    const anims: Animated.CompositeAnimation[] = [Animated.timing(pillO, { toValue: slot >= 0 ? 1 : 0, duration: 180, useNativeDriver: true })];
+    if (slot >= 0) {
+      anims.push(
+        Animated.spring(x, { toValue: slot, useNativeDriver: true, damping: 15, stiffness: 170, mass: 0.9 }),
+        Animated.sequence([
+          Animated.timing(stretch, { toValue: 1.18, duration: 110, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+          Animated.spring(stretch, { toValue: 1, useNativeDriver: true, damping: 9, stiffness: 200 }),
+        ])
+      );
+    }
+    Animated.parallel(anims).start();
+  }, [slot, x, stretch, pillO]);
   const w = width / 5;
+  const moreLabel = t('আরো', 'More');
   return (
     <View style={[s.tabWrap, { paddingBottom: insets.bottom + 12 }, glass && s.gTabWrap]} pointerEvents="box-none">
       <View style={[s.tabBar, glass && s.gTabBar]}>
@@ -626,16 +689,47 @@ export function TabBar({ active, blurTarget }: { active: string; blurTarget?: Re
           {w > 0 ? (
             <Animated.View
               pointerEvents="none"
-              style={[s.tabPill, glass && s.gTabPill, { width: w, transform: [{ translateX: x.interpolate({ inputRange: [0, 4], outputRange: [0, w * 4] }) }, { scaleX: stretch }] }]}
+              style={[s.tabPill, glass && s.gTabPill, { width: w, opacity: pillO, transform: [{ translateX: x.interpolate({ inputRange: [0, 4], outputRange: [0, w * 4] }) }, { scaleX: stretch }] }]}
             />
           ) : null}
-          <TabItem tab={TABS[0]} on={active === 'home'} />
-          <TabItem tab={TABS[1]} on={active === 'month'} />
-          <View style={s.tabSlot}>
-            <TodayFab onPress={() => nav.go({ name: 'daily', date: dateKey(new Date()) })} />
+          {/* মূল মেনু */}
+          <View style={s.tabLayer} pointerEvents={more ? 'none' : 'box-none'}>
+            <TabItem tab={main[0]} on={active === 'home'} label={t(main[0].bn, main[0].en)} anim={mainA[0]} />
+            <TabItem tab={main[1]} on={active === 'month'} label={t(main[1].bn, main[1].en)} anim={mainA[1]} />
+            <Animated.View style={[s.tabSlot, { opacity: mainA[2], transform: [{ scale: mainA[2].interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }) }] }]}>
+              <TodayFab onPress={() => nav.go({ name: 'daily', date: dateKey(new Date()) })} />
+            </Animated.View>
+            <TabItem tab={main[2]} on={active === main[2].name} label={t(main[2].bn, main[2].en)} anim={mainA[3]} />
+            <View style={s.tabCell} />
           </View>
-          <TabItem tab={tabs[2]} on={active === tabs[2].name} />
-          <TabItem tab={tabs[3]} on={active === 'profile'} />
+          {/* "আরো" মেনু */}
+          <View style={[StyleSheet.absoluteFill, s.tabLayer]} pointerEvents={more ? 'box-none' : 'none'}>
+            {MORE_TABS.map((tab, i) => (
+              <TabItem key={tab.name} tab={tab} on={more && active === tab.name} label={t(tab.bn, tab.en)} anim={moreA[i]} />
+            ))}
+            <View style={s.tabCell} />
+          </View>
+          {/* আরো ⇄ ✕ */}
+          <View style={[s.tabToggle, { width: w || undefined }]} pointerEvents="box-none">
+            <Pressable
+              onPress={() => setMore((m) => !m)}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: more }}
+              accessibilityLabel={more ? t('আগের মেনুতে ফিরুন', 'Back to main menu') : t('আরো: কুরআন, হাদীস, সীরাহ ও সেটিং', 'More: Quran, Hadith, Seerah and Settings')}
+              style={s.tab}
+            >
+              <Animated.View style={[s.tabToggleIcon, { transform: [{ rotate: rot.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '90deg'] }) }] }]}>
+                <Animated.View style={[s.tabToggleBg, { opacity: rot, transform: [{ scale: rot.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }) }] }]} />
+                <Animated.View style={{ position: 'absolute', opacity: rot.interpolate({ inputRange: [0, 0.5, 1], outputRange: [1, 0, 0] }) }}>
+                  <Icon name="more" size={21} color={C.muted} />
+                </Animated.View>
+                <Animated.View style={{ position: 'absolute', opacity: rot.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0, 0, 1] }) }}>
+                  <Icon name="close" size={19} color={C.navy} width={2.4} />
+                </Animated.View>
+              </Animated.View>
+              <Animated.Text style={[s.tabText, { opacity: rot.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }]} numberOfLines={1}>{moreLabel}</Animated.Text>
+            </Pressable>
+          </View>
         </View>
       </View>
     </View>
@@ -955,6 +1049,11 @@ export const s = StyleSheet.create({
     shadowColor: C.navy, shadowOpacity: 0.16, shadowRadius: 14, shadowOffset: { width: 0, height: 8 }, elevation: 8,
   },
   tabRow: { flexDirection: 'row', alignItems: 'center' },
+  tabLayer: { flex: 1, flexDirection: 'row', alignItems: 'center' },
+  tabCell: { flex: 1, alignSelf: 'stretch', justifyContent: 'center' },
+  tabToggle: { position: 'absolute', right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
+  tabToggleIcon: { width: 40, height: 22, alignItems: 'center', justifyContent: 'center' },
+  tabToggleBg: { position: 'absolute', width: 40, height: 40, borderRadius: 20, backgroundColor: C.sky100 },
   tabPill: { position: 'absolute', left: 0, top: 0, bottom: 0, borderRadius: 22, backgroundColor: C.sky100 },
   tab: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', gap: 1 },
   tabText: { fontFamily: F.b4, fontSize: 12, color: C.muted, lineHeight: 16 },

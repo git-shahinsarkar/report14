@@ -45,3 +45,5 @@ Docs: https://docs.expo.dev/eas/index.md
 - Navigation is a small custom stack in `App.tsx` (`src/nav.tsx`), not Expo Router.
 - `modules/social-usage` is a local Android-only Expo module that reads social media screen time with `UsageStatsManager`.
 - `modules/namaz-widget` is a local Android-only Expo module: an ongoing notification with five prayer circles. Tapping a circle changes that prayer's status without opening the app (`NamazTapReceiver`); pending changes are applied to the daily report by `src/namazWidgetSync.tsx`.
+- Quran / Hadith / Seerah live under `src/deen/` (data, offline cache in `documents/deen`, prefs doc `deen`) and `src/screens/deen/`. Quran text & translations come from fawazahmed0/quran-api, hadith from HadeethEnc.com and fawazahmed0/hadith-api, recitation audio from the Islamic Network CDN; Seerah episodes from the Supabase table `seerah_episodes`. One global player lives in `src/audio.ts` (expo-audio, background playback).
+- UI language: `src/i18n.ts` (`useT()` → `t('বাংলা', 'English')`). Bangla is the default; English is being added screen by screen.

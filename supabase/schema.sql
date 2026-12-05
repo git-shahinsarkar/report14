@@ -2848,3 +2848,55 @@ begin
 end $$;
 revoke execute on function public.org2_publish(jsonb, jsonb, jsonb), public.org2_my_chain() from public, anon;
 grant execute on function public.org2_publish(jsonb, jsonb, jsonb), public.org2_my_chain() to authenticated;
+
+-- =====================================================================
+-- ---------- ১৫. সীরাহ: অডিও লেকচারের প্লেলিস্ট ----------
+-- অ্যাডমিন (ড্যাশবোর্ড থেকে) পর্ব যোগ করেন: নম্বর, নাম, জীবনের ধাপ, অডিও (এই স্টোরেজে আপলোড বা অন্য https ঠিকানা)।
+-- সবাই শুধু প্রকাশিত পর্ব পড়তে পারেন; লেখা-মোছা শুধু অ্যাডমিনের।
+-- অনুমতি নিয়েই অডিও রাখুন (যেমন Raindrops Media / Seerah Network-এর লিখিত অনুমতি)।
+-- =====================================================================
+create table if not exists public.seerah_episodes (
+  id uuid primary key default gen_random_uuid(),
+  num int not null unique check (num between 0 and 9999),
+  title text not null check (length(btrim(title)) between 1 and 160),
+  era text not null default 'makki' check (era in ('intro', 'makki', 'madani', 'other')),
+  audio_url text not null check (audio_url ~ '^https://[^\s]+$' and length(audio_url) <= 600),
+  duration_sec int not null default 0 check (duration_sec between 0 and 36000),
+  size_bytes bigint not null default 0 check (size_bytes between 0 and 1073741824),
+  published boolean not null default true,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists seerah_episodes_num on public.seerah_episodes (num);
+alter table public.seerah_episodes enable row level security;
+revoke all on table public.seerah_episodes from public, anon, authenticated;
+grant select on table public.seerah_episodes to anon, authenticated;
+grant insert, update, delete on table public.seerah_episodes to authenticated;
+drop policy if exists "seerah: read published" on public.seerah_episodes;
+create policy "seerah: read published" on public.seerah_episodes for select to anon, authenticated using (published or public.is_shop_admin());
+drop policy if exists "seerah: admin insert" on public.seerah_episodes;
+create policy "seerah: admin insert" on public.seerah_episodes for insert to authenticated with check (public.is_shop_admin());
+drop policy if exists "seerah: admin update" on public.seerah_episodes;
+create policy "seerah: admin update" on public.seerah_episodes for update to authenticated using (public.is_shop_admin()) with check (public.is_shop_admin());
+drop policy if exists "seerah: admin delete" on public.seerah_episodes;
+create policy "seerah: admin delete" on public.seerah_episodes for delete to authenticated using (public.is_shop_admin());
+
+create or replace function public.seerah_touch() returns trigger
+language plpgsql set search_path = public, pg_temp as $$
+begin
+  new.updated_at := now();
+  return new;
+end $$;
+drop trigger if exists seerah_touch on public.seerah_episodes;
+create trigger seerah_touch before update on public.seerah_episodes for each row execute function public.seerah_touch();
+
+-- সিরিজের নাম ও কৃতজ্ঞতা (অ্যাপের সীরাহ পাতার ওপরে)
+alter table public.app_config add column if not exists seerah jsonb not null default '{"title":"সীরাতুন নবী (সা.)","credit":"","note":""}'::jsonb;
+alter table public.app_config drop constraint if exists app_config_seerah_check;
+alter table public.app_config add constraint app_config_seerah_check check (jsonb_typeof(seerah) = 'object' and octet_length(seerah::text) < 2000);
+
+-- অডিওর স্টোরেজ: সবাই শুনতে পারেন, আপলোড শুধু অ্যাডমিন (একটি ফাইল সর্বোচ্চ ৫০ MB)
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types) values ('seerah', 'seerah', true, 52428800, array['audio/mpeg', 'audio/mp4', 'audio/aac', 'audio/x-m4a', 'audio/ogg']) on conflict (id) do update set public = true, file_size_limit = 52428800, allowed_mime_types = array['audio/mpeg', 'audio/mp4', 'audio/aac', 'audio/x-m4a', 'audio/ogg'];
+drop policy if exists "seerah audio: admin write" on storage.objects;
+create policy "seerah audio: admin write" on storage.objects for all to authenticated
+  using (bucket_id = 'seerah' and public.is_shop_admin()) with check (bucket_id = 'seerah' and public.is_shop_admin());

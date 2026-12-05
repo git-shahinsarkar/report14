@@ -7,13 +7,13 @@ import { gaps, progressOf } from '../progress';
 import { DualBar, Ring } from './Progress';
 import { usePending } from '../cloud';
 import { Icon, IconName } from '../icons';
-import { Logo } from '../logo';
 import { useNav } from '../nav';
 import { useInboxMsgs } from '../orgmsg';
 import { planKey, useDoc, useMonth, useStore } from '../store';
 import { C, F } from '../theme';
-import { UpdateCard, useUpdate } from '../update';
-import { Btn, Card, Header, HeaderBtn, Rise, s, useTabSpace } from '../ui';
+import { UpdateCard } from '../update';
+import { Btn, Card, Rise, s, useTabSpace } from '../ui';
+import { MainHeader } from '../mainHeader';
 
 const R = 38;
 const LEN = 2 * Math.PI * R;
@@ -37,32 +37,12 @@ export default function Home() {
   const filled = filledCount(days?.[today]);
   const prog = useMemo(() => progressOf(ym, days ?? {}, plan, today), [ym, days, plan, today]);
   const weak = gaps(prog);
-  const msgs = useInboxMsgs();
-  const upd = useUpdate();
-  const inboxCount = pending + msgs.unread + (upd.due ? 1 : 0);
   // দুর্বলগুলো আগে, তারপর বাকি লক্ষ্যগুলো — মোট ৪টি
   const homeMetrics = [...weak, ...prog.metrics.filter((m) => m.pct != null && !weak.includes(m))].slice(0, 4);
 
   return (
     <View style={s.screen}>
-      <Header
-        title="ব্যক্তিগত রিপোর্ট"
-        subtitle={longDate(today)}
-        left={
-          <Pressable onPress={() => nav.go({ name: 'org' })} accessibilityRole="button" accessibilityLabel="সাংগঠনিক কাঠামো খুলুন" hitSlop={6} style={({ pressed }) => [st.logo, pressed && { opacity: 0.85, transform: [{ scale: 0.96 }] }]}>
-            <Logo size={50} radius={14} />
-          </Pressable>
-        }
-        right={
-          <View style={{ flexDirection: 'row' }}>
-            <View>
-              <HeaderBtn icon="inbox" label={'ইনবক্স' + (inboxCount > 0 ? ', ' + bn(inboxCount) + 'টি নতুন' : '')} onPress={() => nav.go({ name: 'inbox' })} />
-              {inboxCount > 0 ? <View style={st.badge} pointerEvents="none"><Text style={st.badgeText}>{inboxCount > 9 ? '৯+' : bn(inboxCount)}</Text></View> : null}
-            </View>
-            <HeaderBtn icon="scan" label="QR স্ক্যান করুন" onPress={() => nav.go({ name: 'scan' })} />
-          </View>
-        }
-      />
+      <MainHeader />
       <Rise>
       <ScrollView contentContainerStyle={[s.body, { paddingBottom: tabSpace }]}>
         <UpdateCard compact />
@@ -221,9 +201,6 @@ const st = StyleSheet.create({
   alertBadgeText: { fontFamily: F.b6, fontSize: 10.5, color: C.white },
   alertTitle: { fontFamily: F.h6, fontSize: 15, color: C.white },
   alertSub: { fontFamily: F.b4, fontSize: 13, color: C.onNavy },
-  logo: { marginLeft: 8, marginRight: 4 },
-  badge: { position: 'absolute', top: -4, right: 0, minWidth: 20, height: 20, borderRadius: 10, backgroundColor: C.sky, borderWidth: 2, borderColor: C.navy, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 },
-  badgeText: { fontFamily: F.b6, fontSize: 11, color: C.navy, lineHeight: 14 },
   ringText: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
   ringNum: { fontFamily: F.h7, fontSize: 21, color: C.navy },
   heroText: { fontFamily: F.h6, fontSize: 18, color: C.navy, lineHeight: 25 },

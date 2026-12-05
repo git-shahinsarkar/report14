@@ -55,7 +55,17 @@ export type Route =
   | { name: 'orders' }
   | { name: 'order'; code: string }
   | { name: 'track'; code?: string }
-  | { name: 'shopAccount' };
+  | { name: 'shopAccount' }
+  // কুরআন, হাদীস, সীরাহ ("আরো" মেনু)
+  | { name: 'quran' }
+  | { name: 'quranRead'; surah: number; ayah?: number }
+  | { name: 'hadith' }
+  | { name: 'hadithTopic'; id: string; title: string }
+  | { name: 'hadithRead'; id: string }
+  | { name: 'hadithBook'; book: string; section?: number }
+  | { name: 'hadithSaved' }
+  | { name: 'seerah' }
+  | { name: 'seerahPlayer' };
 
 export type Nav = {
   /** নতুন স্ক্রিন খোলে (পেছনে ফেরা যায়) */
@@ -70,5 +80,5 @@ export const NavCtx = createContext<Nav>({ go: () => {}, back: () => {}, replace
 export const useNav = () => useContext(NavCtx);
 
 /** নিচের মেনুর স্ক্রিন। দূর থেকে শপ চালু হলে "পরিকল্পনা"-র জায়গায় "শপ" বসে (সার্ভারের app_config থেকে) */
-export const tabNames = (shop: boolean) => (shop ? ['home', 'month', 'shop', 'profile'] : ['home', 'month', 'plan', 'profile']);
+export const tabNames = (shop: boolean) => (shop ? ['home', 'month', 'shop', 'profile'] : ['home', 'month', 'plan', 'profile']).concat(['quran', 'hadith', 'seerah']);
 export const TAB_NAMES = tabNames(false);

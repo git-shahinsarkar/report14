@@ -75,7 +75,45 @@ export const ICONS = {
   bolt: 'M13 2L4.5 13.5H11L10 22l8.5-11.5H12z',
   fire: 'M12 22a7 7 0 0 0 7-7c0-4-3-6.5-4-10-2 2-2.5 4-2.5 5.5C11 9 10 7.5 10 6c-2.5 2-5 5.2-5 9a7 7 0 0 0 7 7z',
   shieldCheck: 'M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6zM9 12l2 2 4-4',
+  // "আরো": তিনটি গোল-কোণা ঘর আর একটি ঝলক
+  more: 'M5.5 4h3A1.5 1.5 0 0 1 10 5.5v3A1.5 1.5 0 0 1 8.5 10h-3A1.5 1.5 0 0 1 4 8.5v-3A1.5 1.5 0 0 1 5.5 4zM5.5 14h3a1.5 1.5 0 0 1 1.5 1.5v3a1.5 1.5 0 0 1-1.5 1.5h-3A1.5 1.5 0 0 1 4 18.5v-3A1.5 1.5 0 0 1 5.5 14zM15.5 14h3a1.5 1.5 0 0 1 1.5 1.5v3a1.5 1.5 0 0 1-1.5 1.5h-3a1.5 1.5 0 0 1-1.5-1.5v-3a1.5 1.5 0 0 1 1.5-1.5zM17 3.2l.95 2.35L20.3 6.5l-2.35.95L17 9.8l-.95-2.35L13.7 6.5l2.35-.95z',
+  headphones: 'M4 15v-3a8 8 0 0 1 16 0v3M4 15h3v5H5a1 1 0 0 1-1-1zM20 15h-3v5h2a1 1 0 0 0 1-1z',
+  play: 'M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z',
+  pause: 'M7 4h3v16H7zM14 4h3v16h-3z',
+  download: 'M12 3v12M7 10l5 5 5-5M4 20h16',
+  bookmark: 'M7 3h10a1 1 0 0 1 1 1v17l-6-4-6 4V4a1 1 0 0 1 1-1z',
+  repeat: 'M17 2l3 3-3 3M4 11V9a4 4 0 0 1 4-4h12M7 22l-3-3 3-3M20 13v2a4 4 0 0 1-4 4H4',
+  note: 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4',
+  text: 'M4 7V5h16v2M9 19h6M12 5v14',
+  globe: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM3 12h18M12 3c2.5 2.6 3.5 5.6 3.5 9s-1 6.4-3.5 9c-2.5-2.6-3.5-5.6-3.5-9s1-6.4 3.5-9z',
+  alert: 'M12 4l9 16H3zM12 10v4M12 17h.01',
+  back15: 'M5 12a7 7 0 1 0 2.2-5.1M5 4v4h4',
+  fwd30: 'M19 12a7 7 0 1 1-2.2-5.1M19 4v4h-4',
 };
+
+/** ব্যবহারকারীর বাছাই করা ভরাট আইকন: কুরআন (দুই পাতার খোলা বই) ও হাদীস (খোলা কিতাব) */
+const QURAN_D = 'M2 6.8A4.3 4.3 0 0 1 6.3 2.5H7A4.3 4.3 0 0 1 11.3 6.8V20.3H12.7V6.8A4.3 4.3 0 0 1 17 2.5H17.7A4.3 4.3 0 0 1 22 6.8V16.5A5 5 0 0 1 17 21.4Q12 22.6 7 21.4A5 5 0 0 1 2 16.5Z';
+const HADITH_L = 'M12 6.4L4.7 3.1C3.5 2.6 2.5 3.2 2.5 4.6V15.8C2.5 16.8 3 17.4 3.9 17.7L12 21Z';
+const HADITH_R = 'M12 6.4L19.3 3.1C20.5 2.6 21.5 3.2 21.5 4.6V15.8C21.5 16.8 21 17.4 20.1 17.7L12 21Z';
+
+export function DeenIcon({ kind, size = 22, color = C.blue, gap = C.white }: { kind: 'quran' | 'hadith'; size?: number; color?: string; gap?: string }) {
+  const c = iconColor(color);
+  if (kind === 'quran') {
+    return (
+      <Svg width={size} height={size} viewBox="0 0 24 24">
+        <Path d={QURAN_D} fill={c} />
+      </Svg>
+    );
+  }
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Path d={HADITH_L} fill={c} />
+      <Path d={HADITH_R} fill={c} />
+      <Path d="M12 6.6V20.8" stroke={gap} strokeWidth={1.3} fill="none" />
+      <Path d="M5.3 8.6H8.4M5.3 11.6H9" stroke={gap} strokeWidth={1.4} strokeLinecap="round" fill="none" />
+    </Svg>
+  );
+}
 
 export type IconName = keyof typeof ICONS;
 

@@ -8,6 +8,7 @@ import { useNav } from '../nav';
 import { useStore } from '../store';
 import { C, F } from '../theme';
 import { Card, Header, Rise, s, useTabSpace } from '../ui';
+import { useT } from '../i18n';
 import { ProfileHero, SettingsList } from './Settings';
 
 /**
@@ -15,6 +16,7 @@ import { ProfileHero, SettingsList } from './Settings';
  * (রুটের নাম আগের মতো 'profile'; বার্ষিক পরিকল্পনা এখন হোম থেকে আলাদা পাতায়)
  */
 export default function Profile() {
+  const t = useT();
   const donation = useDonation();
   const nav = useNav();
   const tabSpace = useTabSpace();
@@ -35,13 +37,13 @@ export default function Profile() {
   return (
     <View style={s.screen}>
       <Header
-        title="সেটিং"
-        subtitle="প্রোফাইল, রিপোর্ট ও অ্যাপের সব সেটিং"
+        title={t('সেটিং', 'Settings')}
+        subtitle={t('প্রোফাইল, রিপোর্ট ও অ্যাপের সব সেটিং', 'Profile, reports and all app settings')}
         right={
           donation.enabled ? (
-            <Pressable onPress={() => nav.go({ name: 'donate' })} accessibilityRole="button" accessibilityLabel="ডোনেট করুন" style={({ pressed }) => [st.donate, pressed && { opacity: 0.85 }]}>
+            <Pressable onPress={() => nav.go({ name: 'donate' })} accessibilityRole="button" accessibilityLabel={t('ডোনেট করুন', 'Donate')} style={({ pressed }) => [st.donate, pressed && { opacity: 0.85 }]}>
               <Icon name="heart" size={16} width={2.4} color={C.white} />
-              <Text style={st.donateText}>ডোনেট</Text>
+              <Text style={st.donateText}>{t('ডোনেট', 'Donate')}</Text>
             </Pressable>
           ) : undefined
         }

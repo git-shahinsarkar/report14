@@ -34,6 +34,8 @@ export const F = {
   b4: 'HindSiliguri_400Regular',
   b5: 'HindSiliguri_500Medium',
   b6: 'HindSiliguri_600SemiBold',
+  /** কুরআন ও হাদীসের আরবি লেখা */
+  ar: 'Amiri_400Regular',
 };
 
 /** ফাঁকের মাপ (৪-এর গুণিতক) — সব পাতায় একই ছন্দ */

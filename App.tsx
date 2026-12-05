@@ -8,6 +8,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { Splash, SPLASH_BG } from './src/splash';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AnekBangla_600SemiBold } from '@expo-google-fonts/anek-bangla/600SemiBold';
+import { Amiri_400Regular } from '@expo-google-fonts/amiri/400Regular';
 import { AnekBangla_700Bold } from '@expo-google-fonts/anek-bangla/700Bold';
 import { HindSiliguri_400Regular } from '@expo-google-fonts/hind-siliguri/400Regular';
 import { HindSiliguri_500Medium } from '@expo-google-fonts/hind-siliguri/500Medium';
@@ -75,6 +76,14 @@ import Signer from './src/screens/Signer';
 import Summary from './src/screens/Summary';
 import Table from './src/screens/Table';
 import YearStats from './src/screens/YearStats';
+import QuranScreen from './src/screens/deen/Quran';
+import QuranRead from './src/screens/deen/QuranRead';
+import HadithScreen from './src/screens/deen/Hadith';
+import { HadithRead, HadithSaved, HadithTopic } from './src/screens/deen/HadithPages';
+import HadithBook from './src/screens/deen/HadithBook';
+import SeerahScreen from './src/screens/deen/Seerah';
+import SeerahPlayer from './src/screens/deen/SeerahPlayer';
+import { DeenSync } from './src/screens/deen/sync';
 
 function Screen({ route, shopTab, back }: { route: Route; shopTab: boolean; back: () => void }) {
   switch (route.name) {
@@ -171,6 +180,24 @@ function Screen({ route, shopTab, back }: { route: Route; shopTab: boolean; back
       return <Track code={route.code} />;
     case 'shopAccount':
       return <ShopAccount />;
+    case 'quran':
+      return <QuranScreen />;
+    case 'quranRead':
+      return <QuranRead key={route.surah} surah={route.surah} ayah={route.ayah} />;
+    case 'hadith':
+      return <HadithScreen />;
+    case 'hadithTopic':
+      return <HadithTopic id={route.id} title={route.title} />;
+    case 'hadithRead':
+      return <HadithRead key={route.id} id={route.id} />;
+    case 'hadithBook':
+      return <HadithBook key={route.book + ':' + (route.section ?? '')} book={route.book} section={route.section} />;
+    case 'hadithSaved':
+      return <HadithSaved />;
+    case 'seerah':
+      return <SeerahScreen />;
+    case 'seerahPlayer':
+      return <SeerahPlayer />;
   }
 }
 
@@ -320,6 +347,8 @@ function Main() {
       <PromoGate ready={fresh} />
       {/* নোটিফিকেশনের নামাজ-উইজেটে দেওয়া অবস্থা রিপোর্টে বসায় */}
       <NamazWidgetSync />
+      {/* কুরআন/সীরাহর অডিও: অটো ডাউনলোড ও শোনার হিসাব */}
+      <DeenSync />
       <UpdatePrompt />
       <LastCrash />
     </NavCtx.Provider>
@@ -332,6 +361,7 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 export default function App() {
   const [fontsLoaded] = useFonts({
     AnekBangla_600SemiBold,
+    Amiri_400Regular,
     AnekBangla_700Bold,
     HindSiliguri_400Regular,
     HindSiliguri_500Medium,

@@ -1,0 +1,191 @@
+import React, { useCallback, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import Svg, { Polygon } from 'react-native-svg';
+import { addDays, dateKey } from '../../bn';
+import { useAudio, toggle } from '../../audio';
+import { DeenIcon, Icon, IconName } from '../../icons';
+import { useT } from '../../i18n';
+import { useNav } from '../../nav';
+import { Day, DayMap, emptyDay, useStore } from '../../store';
+import { C, F, R } from '../../theme';
+import { Dialog } from '../../ui';
+
+/** পাঁচ কোনার বিন্দু (জ্যামিতিক কেন্দ্রে লেখা বসে) */
+export function pentPoints(cx: number, cy: number, r: number): string {
+  const p: string[] = [];
+  for (let k = 0; k < 5; k++) {
+    const a = ((-90 + 72 * k) * Math.PI) / 180;
+    p.push((cx + r * Math.cos(a)).toFixed(1) + ',' + (cy + r * Math.sin(a)).toFixed(1));
+  }
+  return p.join(' ');
+}
+
+/** পাঁচ কোনার নম্বর-ব্যাজ (সূরা, আয়াত, কিতাব) */
+export function PentaNum({ n, size = 40, fill = C.sky100, stroke = C.blue, ink = C.navy }: { n: string; size?: number; fill?: string; stroke?: string; ink?: string }) {
+  const r = size * 0.46;
+  const cy = size / 2 + (r * (1 - Math.cos(Math.PI / 5))) / 2;
+  return (
+    <View style={{ width: size, height: size }}>
+      <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
+        <Polygon points={pentPoints(size / 2, cy, r)} fill={fill} stroke={stroke} strokeWidth={1.3} strokeLinejoin="round" />
+      </Svg>
+      <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', paddingTop: (cy - size / 2) * 2 }]}>
+        <Text style={{ fontFamily: F.b6, fontSize: size * 0.32, color: ink, lineHeight: size * 0.42 }} numberOfLines={1} adjustsFontSizeToFit>{n}</Text>
+      </View>
+    </View>
+  );
+}
+
+/** পাঁচ কোনা প্রতীক, ভেতরের আইকন ঠিক মাঝখানে */
+export function PentaMark({ size, children, bg = C.navy2, radius = 18 }: { size: number; children: React.ReactNode; bg?: string; radius?: number }) {
+  const r = size * 0.44;
+  const cy = size / 2 + (r * (1 - Math.cos(Math.PI / 5))) / 2;
+  return (
+    <View style={{ width: size, height: size, borderRadius: radius, backgroundColor: bg, overflow: 'hidden' }}>
+      <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
+        <Polygon points={pentPoints(size / 2, cy, r)} fill="none" stroke={C.blue} strokeWidth={size * 0.065} strokeLinejoin="round" />
+        <Polygon points={pentPoints(size / 2, cy, r * 0.62)} fill="none" stroke={C.sky} strokeWidth={Math.max(1.5, size * 0.02)} strokeLinejoin="round" />
+      </Svg>
+      <View style={{ position: 'absolute', left: 0, right: 0, top: cy - size / 2, bottom: -(cy - size / 2), alignItems: 'center', justifyContent: 'center' }}>{children}</View>
+    </View>
+  );
+}
+
+/** পাতার শিরোনাম সারি: বাঁয়ে আইকন-ঘর, তারপর শিরোনাম, ডানে বোতাম */
+export function DeenTitle({ kind, icon, title, sub, right }: { kind?: 'quran' | 'hadith'; icon?: IconName; title: string; sub: string; right?: React.ReactNode }) {
+  return (
+    <View style={st.titleRow}>
+      <View style={st.tile}>{kind ? <DeenIcon kind={kind} size={24} color={C.blue} gap={C.sky100} /> : <Icon name={icon ?? 'book'} size={24} color={C.blue} />}</View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={st.title} accessibilityRole="header">{title}</Text>
+        <Text style={st.sub} numberOfLines={1}>{sub}</Text>
+      </View>
+      {right}
+    </View>
+  );
+}
+
+export function RoundBtn({ icon, label, onPress, tint = C.navy, bg = C.white, children }: { icon?: IconName; label: string; onPress: () => void; tint?: string; bg?: string; children?: React.ReactNode }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} hitSlop={4} style={({ pressed }) => [st.round, { backgroundColor: bg }, pressed && { opacity: 0.8 }]}>
+      {children ?? (icon ? <Icon name={icon} size={20} color={tint} /> : null)}
+    </Pressable>
+  );
+}
+
+export function MiniStat({ icon, value, label }: { icon: React.ReactNode; value: string; label: string }) {
+  return (
+    <View style={st.stat} accessible accessibilityLabel={value + ', ' + label}>
+      {icon}
+      <Text style={st.statVal} numberOfLines={1} adjustsFontSizeToFit>{value}</Text>
+      <Text style={st.statLab} numberOfLines={2}>{label}</Text>
+    </View>
+  );
+}
+
+/** OCR করে তোলা অনুবাদের সতর্কতা: হলুদ ব্যাজ, চাপ দিলে ব্যাখ্যা */
+export function OcrBadge({ compact }: { compact?: boolean }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Pressable onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel={t('সতর্কতা: এই অনুবাদ OCR করে তোলা, ভুল থাকতে পারে। বিস্তারিত দেখুন', 'Warning: this translation was OCRed and may contain mistakes. See details')} hitSlop={6} style={[st.ocr, compact && { paddingHorizontal: 8 }]}>
+        <Icon name="alert" size={14} color={C.amberLine} width={2.2} />
+        <Text style={st.ocrText}>{compact ? 'OCR' : t('OCR · ভুল থাকতে পারে', 'OCR · may have errors')}</Text>
+      </Pressable>
+      <Dialog visible={open} onClose={() => setOpen(false)} title={t('OCR করা অনুবাদ', 'OCRed translation')}>
+        <View style={st.ocrBox}>
+          <Icon name="alert" size={22} color={C.amberLine} width={2} />
+          <Text style={st.ocrBoxText}>{t('এই অনুবাদটি ছাপা বইয়ের ছবি থেকে সফটওয়্যার (OCR) দিয়ে লেখায় রূপান্তর করা হয়েছে।', 'This translation was converted from images of a printed book into text using software (OCR).')}</Text>
+        </View>
+        <Text style={st.ocrP}>{t('তাই কোথাও কোথাও বানান ভুল, অক্ষর বাদ পড়া বা শব্দ ভেঙে যাওয়া থাকতে পারে। অর্থ বুঝতে কোনো সন্দেহ হলে মূল ছাপা অনুবাদ বা অন্য নির্ভরযোগ্য অনুবাদের সাথে মিলিয়ে নিন।', 'So in places there may be spelling mistakes, missing letters or broken words. If anything is unclear, compare with the printed original or another reliable translation.')}</Text>
+        <Text style={st.ocrP}>{t('কুরআনের আরবি লেখায় এর প্রভাব নেই — এটি শুধু এই অনুবাদের জন্য।', 'The Arabic Quran text is not affected — this applies only to this translation.')}</Text>
+        <Text style={[st.ocrP, { color: C.muted }]}>{t('উৎস: fawazahmed0/quran-api', 'Source: fawazahmed0/quran-api')}</Text>
+      </Dialog>
+    </>
+  );
+}
+
+/** "রিপোর্টে যোগ": আজকের দৈনিক রিপোর্টের একটি সংখ্যার ঘরে যোগ (til, taf, had) */
+export function useReportAdd() {
+  const { saveDay } = useStore();
+  return useCallback(
+    async (field: 'til' | 'taf' | 'had', n: number) => {
+      if (!(n > 0)) return;
+      const date = dateKey(new Date());
+      let base: Day | undefined;
+      try {
+        const raw = await AsyncStorage.getItem('d:' + date.slice(0, 7));
+        base = raw ? (JSON.parse(raw) as DayMap)[date] : undefined;
+      } catch {
+        base = undefined;
+      }
+      const day = base ?? emptyDay();
+      const v = { ...day.v, [field]: (Number(day.v?.[field]) || 0) + n };
+      await saveDay(date, { ...day, v, fd: day.fd ?? date });
+    },
+    [saveDay]
+  );
+}
+
+/** টানা কত দিন একটি ঘরে (til/had) কিছু আছে — আজ বা গতকাল থেকে পেছনে */
+export function useStreak(field: 'til' | 'had'): number {
+  const { months } = useStore();
+  const today = dateKey(new Date());
+  let d = today;
+  let n = 0;
+  const val = (k: string) => Number(months[k.slice(0, 7)]?.[k]?.v?.[field]) || 0;
+  if (!val(d)) d = addDays(d, -1);
+  for (let i = 0; i < 400 && val(d) > 0; i++) {
+    n++;
+    d = addDays(d, -1);
+  }
+  return n;
+}
+
+/** নিচের ছোট প্লেয়ার (কুরআন বা সীরাহ বাজলে) */
+export function MiniPlayer({ kind, bottom }: { kind: 'quran' | 'seerah'; bottom: number }) {
+  const a = useAudio();
+  const nav = useNav();
+  const t = useT();
+  if (!a.current || a.current.kind !== kind) return null;
+  const pct = a.duration > 0 ? Math.min(1, a.time / a.duration) : 0;
+  return (
+    <View style={[st.mini, { bottom }]}>
+      <Pressable style={st.miniMain} onPress={() => (kind === 'seerah' ? nav.go({ name: 'seerahPlayer' }) : null)} accessibilityRole="button" accessibilityLabel={a.current.title}>
+        <PentaMark size={44} radius={12}><Icon name={kind === 'seerah' ? 'headphones' : 'play'} size={18} color={C.white} width={2} /></PentaMark>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={st.miniTitle} numberOfLines={1}>{a.current.title}</Text>
+          <Text style={st.miniSub} numberOfLines={1}>{a.current.artist}</Text>
+        </View>
+      </Pressable>
+      <Pressable onPress={toggle} accessibilityRole="button" accessibilityLabel={a.playing ? t('থামান', 'Pause') : t('চালান', 'Play')} style={st.miniBtn}>
+        <Icon name={a.playing ? 'pause' : 'play'} size={18} color={C.white} />
+      </Pressable>
+      <View style={[st.miniBar, { width: (pct * 100 + '%') as `${number}%` }]} />
+    </View>
+  );
+}
+
+export const st = StyleSheet.create({
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  tile: { width: 48, height: 48, borderRadius: 16, backgroundColor: C.sky100, alignItems: 'center', justifyContent: 'center' },
+  title: { fontFamily: F.h7, fontSize: 24, color: C.navy, lineHeight: 32 },
+  sub: { fontFamily: F.b4, fontSize: 13, color: C.muted, lineHeight: 18 },
+  round: { width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: C.line, alignItems: 'center', justifyContent: 'center' },
+  stat: { flex: 1, backgroundColor: C.white, borderWidth: 1, borderColor: C.line, borderRadius: 18, padding: 12, gap: 6 },
+  statVal: { fontFamily: F.h7, fontSize: 17, color: C.navy, lineHeight: 22 },
+  statLab: { fontFamily: F.b4, fontSize: 12, color: C.muted, lineHeight: 16 },
+  ocr: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: C.amberBg, borderWidth: 1, borderColor: '#F3C98B', borderRadius: R.pill, paddingHorizontal: 10, minHeight: 28 },
+  ocrText: { fontFamily: F.b6, fontSize: 12, color: C.amberText },
+  ocrBox: { flexDirection: 'row', gap: 10, backgroundColor: C.amberBg, borderRadius: 14, padding: 12, alignItems: 'flex-start' },
+  ocrBoxText: { flex: 1, fontFamily: F.b6, fontSize: 14.5, lineHeight: 22, color: C.amberText },
+  ocrP: { fontFamily: F.b4, fontSize: 14.5, lineHeight: 23, color: C.navy },
+  mini: { position: 'absolute', left: 14, right: 14, height: 64, borderRadius: 20, backgroundColor: C.white, borderWidth: 1, borderColor: C.line, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 8, overflow: 'hidden', shadowColor: C.navy, shadowOpacity: 0.12, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 6 },
+  miniMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minWidth: 0 },
+  miniTitle: { fontFamily: F.b6, fontSize: 14, color: C.navy },
+  miniSub: { fontFamily: F.b4, fontSize: 12, color: C.muted },
+  miniBtn: { width: 46, height: 46, borderRadius: 23, backgroundColor: C.blue, alignItems: 'center', justifyContent: 'center' },
+  miniBar: { position: 'absolute', left: 0, bottom: 0, height: 3, backgroundColor: C.sky },
+});
