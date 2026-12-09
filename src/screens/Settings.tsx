@@ -17,6 +17,8 @@ import { BRAND, PentagonBackdrop } from '../pentagon';
 import { useLock } from '../lock';
 import { LOGOS, useLogoId, useSetLogo } from '../logo';
 import { SettingsSection, useNav } from '../nav';
+import { useDeenPrefs } from '../deen/prefs';
+import { syncDeenNotifications } from '../deen/notify';
 import { SIGN_FONTS, useIdentity, useMySign, useSigns } from '../sign';
 import { Doc, PROFILE_KEY, useDoc, useStore } from '../store';
 import { C, F } from '../theme';
@@ -173,6 +175,11 @@ export function SettingsList() {
   const online = email !== '';
   const t = useT();
   const setLang = useSetLang();
+  const [deen, setDeen] = useDeenPrefs();
+  const setNotify = async (key: 'nq' | 'nh' | 'nr', on: boolean) => {
+    await setDeen({ [key]: on });
+    if (on) syncDeenNotifications({ force: true, ask: true }).catch(() => {});
+  };
 
   return (
     <>
@@ -194,6 +201,25 @@ export function SettingsList() {
             })}
           </View>
         </View>
+      </Group>
+
+      <Group title={t('নোটিফিকেশন', 'Notifications')}>
+        {([
+          ['nq', deen.nq, 'book', t('আজকের কুরআন', "Today's Quran"), t('প্রতিদিন সকাল ৭টায় একটি আয়াত', 'One ayah every day at 7 am')],
+          ['nh', deen.nh, 'chat', t('আজকের হাদীস', "Today's Hadith"), t('প্রতিদিন সকাল ১১টায় একটি হাদীস', 'One hadith every day at 11 am')],
+          ['nr', deen.nr, 'bell', t('রিপোর্ট লেখার কথা মনে করানো', 'Daily report reminder'), t('এশার পরে দৈনিক রিপোর্ট না লেখা থাকলে', 'After Isha, if the daily report is empty')],
+        ] as const).map(([key, on, icon, title, sub], i) => (
+          <Row
+            key={key}
+            icon={icon}
+            tint="#0A6A94"
+            title={title}
+            sub={sub}
+            onPress={() => setNotify(key, !on)}
+            right={<Switch value={on} onValueChange={(v) => setNotify(key, v)} trackColor={{ true: C.blue, false: C.line }} thumbColor={C.white} accessibilityLabel={title} />}
+            last={i === 2}
+          />
+        ))}
       </Group>
 
       <Group title={t('অ্যাকাউন্ট', 'Account')}>

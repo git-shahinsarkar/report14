@@ -9,17 +9,10 @@ import { useNav } from '../../nav';
 import { C, F, R } from '../../theme';
 import { Rise, s, SectionHead, useTabSpace, useToast } from '../../ui';
 import { readList, useDeenPrefs } from '../../deen/prefs';
-import { cachedEpisodes, download, Episode, Era, fetchEpisodes, fmtTime, isDownloaded, ListenLog, listenLog, Series } from '../../deen/seerah';
-import { DeenTitle, MiniPlayer, MiniStat, PentaMark, RoundBtn } from './parts';
+import { cachedEpisodes, download, Episode, fetchEpisodes, fmtTime, isDownloaded, ListenLog, listenLog, Series } from '../../deen/seerah';
+import { DeenTitle, FadeSwap, MiniPlayer, MiniStat, PentaMark, RoundBtn, useMiniBottom } from './parts';
 
 export type SNote = { id: string; t: number; text: string; at: string };
-
-const MILES: { y: string; bn: string; en: string; dbn: string; den: string; era: Era }[] = [
-  { y: '570', bn: 'জন্ম', en: 'Birth', dbn: '৫৭০ খ্রি. · মক্কায় জন্ম, হস্তীবাহিনীর বছরে', den: '570 CE · Born in Makkah, the Year of the Elephant', era: 'makki' },
-  { y: '610', bn: 'নবুওয়াত', en: 'Prophethood', dbn: '৬১০ খ্রি. · হেরা গুহায় প্রথম ওহী, বয়স ৪০', den: '610 CE · First revelation in the cave of Hira, aged 40', era: 'makki' },
-  { y: '622', bn: 'হিজরত', en: 'Hijrah', dbn: '৬২২ খ্রি. · মক্কা থেকে মদীনায় হিজরত, বয়স ৫৩', den: '622 CE · Migration from Makkah to Madinah, aged 53', era: 'madani' },
-  { y: '632', bn: 'ওফাত', en: 'Passing', dbn: '৬৩২ খ্রি. · মদীনায় ইন্তেকাল, বয়স ৬৩', den: '632 CE · Passed away in Madinah, aged 63', era: 'madani' },
-];
 
 /** এপিসোড থেকে প্লেয়ারের ট্র্যাক */
 export function epTrack(e: Episode, series: Series | null, t: (b: string, en: string) => string, n: (x: number) => string): Track {
@@ -56,6 +49,7 @@ export default function Seerah() {
   const t = useT();
   const toast = useToast();
   const tabSpace = useTabSpace();
+  const miniBottom = useMiniBottom();
   const audio = useAudio();
   const [prefs, , doc] = useDeenPrefs();
   const [list, setList] = useState<Episode[] | null>(null);
@@ -63,8 +57,6 @@ export default function Seerah() {
   const [log, setLog] = useState<ListenLog | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [filt, setFilt] = useState<'all' | 'left' | 'dl'>('all');
-  const [mile, setMile] = useState(1);
-  const [era, setEra] = useState<Era | null>(null);
   const [dlTick, setDlTick] = useState(0);
   const [dlAll, setDlAll] = useState(false);
   const notes = readList<SNote>(doc, 'snotes');
@@ -98,9 +90,9 @@ export default function Seerah() {
   const resumeEp = list?.find((e) => e.id === (curId || log?.last)) ?? list?.find((e) => !done.has(e.id)) ?? list?.[0];
   const shown = useMemo(
     () =>
-      (list ?? []).filter((e) => (filt === 'left' ? !done.has(e.id) : filt === 'dl' ? isDownloaded(e) : true)).filter((e) => (era ? e.era === era : true)),
+      (list ?? []).filter((e) => (filt === 'left' ? !done.has(e.id) : filt === 'dl' ? isDownloaded(e) : true)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [list, filt, era, log, dlTick]
+    [list, filt, log, dlTick]
   );
 
   const play = (e: Episode) => {
@@ -171,45 +163,15 @@ export default function Seerah() {
             <MiniStat icon={<Icon name="fire" size={20} color={C.blue} />} value={t('টানা ', '') + t.n(streak) + t(' দিন', ' days')} label={t('প্রতিদিন শোনা', 'Daily streak')} />
           </View>
 
-          <SectionHead title={t('জীবনের ধাপ', 'Stages of life')} />
-          <View style={st.card}>
-            <View style={{ flexDirection: 'row', height: 10, borderRadius: 5, overflow: 'hidden' }}>
-              <View style={{ flex: 53, backgroundColor: C.blue }} />
-              <View style={{ flex: 10, backgroundColor: C.sky }} />
-            </View>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-              <Text style={s.muted}>{t('মক্কী জীবন · ৫৩ বছর', 'Makkan life · 53 years')}</Text>
-              <Text style={s.muted}>{t('মাদানী জীবন · ১০ বছর', 'Madinan life · 10 years')}</Text>
-            </View>
-            <View style={{ flexDirection: 'row', gap: 6 }}>
-              {MILES.map((m, i) => (
-                <Pressable key={m.y} onPress={() => setMile(i)} accessibilityRole="button" accessibilityState={{ selected: mile === i }} style={[st.mile, mile === i && st.mileOn]}>
-                  <Text style={[st.mileY, mile === i && { color: C.white }]}>{t.n(m.y)}</Text>
-                  <Text style={[st.mileT, mile === i && { color: C.onNavy }]} numberOfLines={1}>{t(m.bn, m.en)}</Text>
-                </Pressable>
-              ))}
-            </View>
-            <View style={st.mileBox}>
-              <Text style={[st.p, { flex: 1 }]}>{t(MILES[mile].dbn, MILES[mile].den)}</Text>
-              <Pressable onPress={() => setEra((e) => (e === MILES[mile].era ? null : MILES[mile].era))} accessibilityRole="button" hitSlop={6}>
-                <Text style={st.link}>{era === MILES[mile].era ? t('সব পর্ব', 'All') : MILES[mile].era === 'makki' ? t('মক্কী পর্ব', 'Makkan') : t('মাদানী পর্ব', 'Madinan')}</Text>
-              </Pressable>
-            </View>
-          </View>
-
           <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }} accessibilityRole="tablist">
             {([['all', t('সব পর্ব', 'All')], ['left', t('শোনা হয়নি', 'Not heard')], ['dl', t('ডাউনলোড করা', 'Downloaded')]] as const).map(([id, label]) => (
               <Pressable key={id} onPress={() => setFilt(id)} accessibilityRole="tab" accessibilityState={{ selected: filt === id }} style={[st.chip, filt === id && st.chipOn]}>
                 <Text style={[st.chipText, filt === id && { color: C.white }]}>{label}</Text>
               </Pressable>
             ))}
-            {era ? (
-              <Pressable onPress={() => setEra(null)} accessibilityRole="button" style={[st.chip, { borderStyle: 'dashed' }]}>
-                <Text style={st.chipText}>{(era === 'makki' ? t('মক্কী', 'Makkan') : t('মাদানী', 'Madinan')) + ' ✕'}</Text>
-              </Pressable>
-            ) : null}
           </View>
 
+          <FadeSwap k={filt}>
           <View style={[st.card, { paddingVertical: 2, paddingHorizontal: 10, gap: 0 }]}>
             {list === null ? (
               <ActivityIndicator color={C.blue} style={{ margin: 20 }} />
@@ -251,6 +213,7 @@ export default function Seerah() {
               })
             )}
           </View>
+          </FadeSwap>
 
           <SectionHead title={t('আমার নোট', 'My notes')} sub={t('শোনার সময় প্লেয়ার থেকে লিখুন', 'Write them from the player while listening')} />
           <View style={st.card}>
@@ -271,7 +234,7 @@ export default function Seerah() {
           <Text style={[s.muted, { textAlign: 'center' }]}>{prefs.auto ? t('অটো ডাউনলোড চালু: যে পর্ব শুনবেন তা ফোনে থেকে যাবে', 'Auto download is on: episodes you play stay on the phone') : t('অটো ডাউনলোড বন্ধ (কুরআনের সেটিং থেকে চালু করা যায়)', 'Auto download is off (turn on in Quran settings)')}</Text>
         </ScrollView>
       </Rise>
-      <MiniPlayer kind="seerah" bottom={tabSpace + 6} />
+      <MiniPlayer kind="seerah" bottom={miniBottom} />
     </View>
   );
 }

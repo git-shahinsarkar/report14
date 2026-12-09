@@ -11,7 +11,7 @@ import { Rise, s, SectionHead, useTabSpace, useToast } from '../../ui';
 import { readList, useDeenPrefs } from '../../deen/prefs';
 import { bookRead, EncCat, EncHadith, encOne, encRoots, encToday, SavedHadith } from '../../deen/hadith';
 import { BOOKS } from '../../deen/hadithBooks';
-import { DeenTitle, PentaNum, pentPoints, RoundBtn, useStreak } from './parts';
+import { DeenTitle, FadeSwap, PentaNum, pentPoints, RoundBtn, useStreak } from './parts';
 
 const TOPIC_ICONS: IconName[] = ['star', 'namaz', 'heart', 'home', 'megaphone', 'moon', 'book', 'users', 'shield', 'sparkle'];
 const SIX = ['bukhari', 'muslim', 'abudawud', 'tirmidhi', 'nasai', 'ibnmajah', 'malik'];
@@ -44,8 +44,6 @@ export default function Hadith() {
   const [q, setQ] = useState('');
   const [allTopics, setAllTopics] = useState(false);
   const [progress, setProgress] = useState<Record<string, number>>({});
-  const [card, setCard] = useState(0);
-  const [reveal, setReveal] = useState(false);
   const streak = useStreak('had');
   const saved = readList<SavedHadith>(doc, 'hsaved');
 
@@ -75,10 +73,6 @@ export default function Hadith() {
     toast(isSaved(h.id) ? t('সংরক্ষণ থেকে সরানো হলো', 'Removed from saved') : t('সংরক্ষণ করা হলো', 'Saved'));
   };
 
-  const cards = saved.filter((h) => h.ar && h.text);
-  const cur = cards.length ? cards[card % cards.length] : null;
-  const nawawi = BOOKS.find((b) => b.id === 'nawawi');
-  const qudsi = BOOKS.find((b) => b.id === 'qudsi');
 
   return (
     <View style={s.screen}>
@@ -125,28 +119,9 @@ export default function Hadith() {
             )}
           </View>
 
-          <SectionHead title={t('সংগ্রহ', 'Collections')} />
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
-            {[
-              nawawi ? { id: 'nawawi', title: t('চল্লিশ হাদীস', 'Forty Hadith'), sub: t(nawawi.by[0], nawawi.by[1]), done: progress.nawawi ?? 0, total: nawawi.total, bg: C.navy, fg: C.white, mut: C.onNavy, go: () => nav.go({ name: 'hadithBook', book: 'nawawi', section: nawawi.sections[0]?.[0] ?? 1 }) } : null,
-              qudsi ? { id: 'qudsi', title: t('হাদীসে কুদসী', 'Hadith Qudsi'), sub: t('চল্লিশটি (ইংরেজি অনুবাদ)', 'Forty (English translation)'), done: progress.qudsi ?? 0, total: qudsi.total, bg: C.sky100, fg: C.navy, mut: C.muted, go: () => nav.go({ name: 'hadithBook', book: 'qudsi', section: qudsi.sections[0]?.[0] ?? 1 }) } : null,
-              { id: 'six', title: t('কুতুবে সিত্তাহ', 'Kutub al-Sittah'), sub: t('ছয়টি মূল কিতাব', 'The six major books'), done: SIX.slice(0, 6).reduce((n, b) => n + (progress[b] ?? 0), 0), total: BOOKS.filter((b) => SIX.slice(0, 6).includes(b.id)).reduce((n, b) => n + b.total, 0), bg: C.amberBg, fg: C.navy, mut: C.amberText, go: () => nav.go({ name: 'hadithBook', book: 'bukhari' }) },
-            ]
-              .filter((x): x is NonNullable<typeof x> => !!x)
-              .map((c) => (
-                <Pressable key={c.id} onPress={c.go} accessibilityRole="button" style={[st.col, { backgroundColor: c.bg }]}>
-                  <Text style={[st.colTitle, { color: c.fg }]}>{c.title}</Text>
-                  <Text style={[st.colSub, { color: c.mut }]} numberOfLines={1}>{c.sub}</Text>
-                  <Text style={[st.colSub, { color: c.fg, marginTop: 12, fontFamily: F.b6 }]}>{c.done ? t.n(c.done) + ' / ' + t.n(c.total) : t('শুরু করুন', 'Start')}</Text>
-                  <View style={[st.track, { backgroundColor: c.bg === C.navy ? C.navy2 : 'rgba(11,36,52,0.12)' }]}>
-                    <View style={[st.fill, { width: ((Math.min(1, c.done / Math.max(1, c.total)) * 100) + '%') as `${number}%` }]} />
-                  </View>
-                </Pressable>
-              ))}
-          </ScrollView>
-
           <SectionHead title={t('বিষয় অনুযায়ী', 'By topic')} sub={t('HadeethEnc.com থেকে, ব্যাখ্যাসহ', 'From HadeethEnc.com, with explanations')} action={topics.length > 6 ? { label: allTopics ? t('কম', 'Less') : t('সব বিষয়', 'All topics'), onPress: () => setAllTopics((v) => !v) } : undefined} />
           {roots && roots.length === 0 ? <Text style={s.muted}>{t('ইন্টারনেট পেলে বিষয়ের তালিকা আসবে।', 'Topics will load when you are online.')}</Text> : null}
+          <FadeSwap k={(allTopics ? 'a' : 's') + q}>
           <View style={st.grid}>
             {(allTopics || q ? topics : topics.slice(0, 6)).map((c, i) => (
               <Pressable key={c.id} onPress={() => nav.go({ name: 'hadithTopic', id: c.id, title: c.title })} accessibilityRole="button" style={({ pressed }) => [st.topic, pressed && { opacity: 0.85 }]}>
@@ -158,42 +133,7 @@ export default function Hadith() {
               </Pressable>
             ))}
           </View>
-
-          <SectionHead title={t('মুখস্থ করুন', 'Memorise')} sub={t('সংরক্ষিত হাদীস থেকে কার্ড', 'Cards from your saved hadith')} />
-          <View style={st.card}>
-            {cur ? (
-              <>
-                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                  <View style={st.cardChip}><Text style={st.cardChipText}>{t('কার্ড ', 'Card ') + t.n((card % cards.length) + 1) + ' / ' + t.n(cards.length)}</Text></View>
-                </View>
-                <Text style={st.memAr} numberOfLines={reveal ? undefined : 4}>{cur.ar}</Text>
-                {reveal ? (
-                  <View style={{ gap: 4 }}>
-                    <Text style={st.memTr}>{cur.text}</Text>
-                    {cur.ref ? <Text style={s.muted}>{cur.ref}</Text> : null}
-                  </View>
-                ) : null}
-                <View style={{ flexDirection: 'row', gap: 8 }}>
-                  {reveal ? (
-                    <>
-                      <Pressable onPress={() => setReveal(false)} accessibilityRole="button" style={[st.memBtn, { backgroundColor: C.ground, borderWidth: 1, borderColor: C.line }]}>
-                        <Text style={[st.memBtnText, { color: C.navy }]}>{t('আবার দেখব', 'Again')}</Text>
-                      </Pressable>
-                      <Pressable onPress={() => { setReveal(false); setCard((c) => c + 1); }} accessibilityRole="button" style={[st.memBtn, { backgroundColor: C.green }]}>
-                        <Text style={st.memBtnText}>{t('মনে আছে', 'I remember')}</Text>
-                      </Pressable>
-                    </>
-                  ) : (
-                    <Pressable onPress={() => setReveal(true)} accessibilityRole="button" style={[st.memBtn, { backgroundColor: C.blue }]}>
-                      <Text style={st.memBtnText}>{t('অর্থ দেখুন', 'Show meaning')}</Text>
-                    </Pressable>
-                  )}
-                </View>
-              </>
-            ) : (
-              <Text style={s.muted}>{t('হাদীস পড়ার সময় সংরক্ষণ (বুকমার্ক) চাপলে এখানে মুখস্থ করার কার্ড তৈরি হবে।', 'Save hadith while reading and they will become memorisation cards here.')}</Text>
-            )}
-          </View>
+          </FadeSwap>
 
           <SectionHead title={t('কিতাব', 'Books')} sub={t('fawazahmed0/hadith-api থেকে', 'From fawazahmed0/hadith-api')} />
           <View style={[st.card, { paddingVertical: 2, gap: 0 }]}>

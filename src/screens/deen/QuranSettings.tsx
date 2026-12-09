@@ -5,13 +5,15 @@ import { Icon } from '../../icons';
 import { useT } from '../../i18n';
 import { C, F, R } from '../../theme';
 import { Btn, Dialog, Stepper } from '../../ui';
-import { AR_EDITIONS, DeenPrefs, PrefPatch, RECITERS } from '../../deen/prefs';
+import { AR_EDITIONS, DeenPrefs, PrefPatch, RECITERS, trKey } from '../../deen/prefs';
+import { ARABIC_FONTS, loadArabicFont } from '../../deen/fonts';
+import { syncDeenNotifications } from '../../deen/notify';
 import { clearCache, prettySize, usage } from '../../deen/net';
 import { Edition, loadEditions } from '../../deen/quran';
 import { OcrBadge } from './parts';
 
 /** ভাষার নাম বাংলায় (বাকিগুলো ইংরেজিতেই থাকে) */
-const LANG_BN: Record<string, string> = {
+export const LANG_BN: Record<string, string> = {
   Bengali: 'বাংলা',
   English: 'ইংরেজি',
   Arabic: 'আরবি',
@@ -99,7 +101,7 @@ export function QuranSettings({ visible, onClose, prefs, setPrefs }: Props) {
       {list.map((e) => {
         const on = e.name === prefs.tr;
         return (
-          <Pressable key={e.name} onPress={() => setPrefs({ tr: e.name })} accessibilityRole="radio" accessibilityState={{ checked: on }} style={[st.ed, on && st.edOn]}>
+          <Pressable key={e.name} onPress={() => setPrefs({ [trKey(t.lang)]: e.name })} accessibilityRole="radio" accessibilityState={{ checked: on }} style={[st.ed, on && st.edOn]}>
             <View style={[st.radio, on && st.radioOn]}>{on ? <View style={st.radioDot} /> : null}</View>
             <View style={{ flex: 1, gap: 2 }}>
               <Text style={st.edName}>{e.author}</Text>
@@ -122,25 +124,69 @@ export function QuranSettings({ visible, onClose, prefs, setPrefs }: Props) {
         );
       })}
 
-      <Text style={st.h}>{t('পড়ার ধরন', 'Reading mode')}</Text>
+      <Text style={st.h}>{t('আরবি ফন্ট', 'Arabic font')}</Text>
+      {ARABIC_FONTS.map((f) => {
+        const on = f.id === prefs.font;
+        return (
+          <Pressable
+            key={f.id}
+            onPress={() => {
+              loadArabicFont(f.id);
+              setPrefs({ font: f.id });
+            }}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: on }}
+            style={[st.ed, on && st.edOn]}
+          >
+            <View style={[st.radio, on && st.radioOn]}>{on ? <View style={st.radioDot} /> : null}</View>
+            <Text style={[st.edName, { flex: 1 }]}>{t(f.bn, f.en)}</Text>
+          </Pressable>
+        );
+      })}
+
+      <Text style={st.h}>{t('পড়ার পাতায় দেখাবে', 'Show while reading')}</Text>
       <View style={st.wrap}>
-        {([['t', t('অনুবাদসহ', 'With translation')], ['a', t('শুধু আরবি', 'Arabic only')], ['b', t('শুধু অনুবাদ', 'Translation only')]] as const).map(([id, label]) => (
-          <Pressable key={id} onPress={() => setPrefs({ mode: id })} accessibilityRole="radio" accessibilityState={{ checked: prefs.mode === id }} style={[st.chip, prefs.mode === id && st.chipOn]}>
-            <Text style={[st.chipText, prefs.mode === id && { color: C.white }]}>{label}</Text>
+        {([['sar', prefs.showAr, t('আরবি', 'Arabic')], ['str', prefs.showTr, t('অনুবাদ', 'Translation')], ['spr', prefs.showPr, t('বাংলা উচ্চারণ', 'Transliteration')]] as const).map(([key, on, label]) => (
+          <Pressable
+            key={key}
+            onPress={() => {
+              const next = { sar: prefs.showAr, str: prefs.showTr, spr: prefs.showPr, [key]: !on };
+              if (!next.sar && !next.str && !next.spr) return;
+              setPrefs(next);
+            }}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: on }}
+            style={[st.chip, on && st.chipOn, { flexDirection: 'row', alignItems: 'center', gap: 6 }]}
+          >
+            {on ? <Icon name="check" size={14} color={C.white} width={2.6} /> : null}
+            <Text style={[st.chipText, on && { color: C.white }]}>{label}</Text>
           </Pressable>
         ))}
       </View>
       <Stepper label={t('আরবি লেখার মাপ', 'Arabic text size')} value={prefs.size} step={2} onChange={(v) => setPrefs({ size: Math.max(18, Math.min(44, v)) })} />
       <Stepper label={t('দৈনিক লক্ষ্য (আয়াত)', 'Daily goal (ayahs)')} value={prefs.goal} step={5} onChange={(v) => setPrefs({ goal: Math.max(1, Math.min(1000, v)) })} />
 
-      <Text style={st.h}>{t('তিলাওয়াত', 'Recitation')}</Text>
-      {RECITERS.map((r) => (
-        <View key={r.id} style={[st.ed, st.edOn]}>
-          <Icon name="headphones" size={18} color={C.blue} />
-          <Text style={[st.edName, { flex: 1 }]}>{t(r.bn, r.en)}</Text>
-        </View>
-      ))}
+      <Text style={st.h}>{t('তিলাওয়াত (ক্বারী)', 'Recitation (reciter)')}</Text>
+      {RECITERS.map((r) => {
+        const on = r.id === prefs.reciter;
+        return (
+          <Pressable key={r.id} onPress={() => setPrefs({ reciter: r.id })} accessibilityRole="radio" accessibilityState={{ checked: on }} style={[st.ed, on && st.edOn]}>
+            <View style={[st.radio, on && st.radioOn]}>{on ? <View style={st.radioDot} /> : null}</View>
+            <Text style={[st.edName, { flex: 1 }]}>{t(r.bn, r.en)}</Text>
+            {on ? <Icon name="headphones" size={18} color={C.blue} /> : null}
+          </Pressable>
+        );
+      })}
       <Text style={st.muted}>{t('অডিও: Islamic Network CDN (EveryAyah)', 'Audio: Islamic Network CDN (EveryAyah)')}</Text>
+
+      <Text style={st.h}>{t('নোটিফিকেশন', 'Notifications')}</Text>
+      <View style={st.autoRow}>
+        <View style={{ flex: 1 }}>
+          <Text style={st.edName}>{t('আজকের কুরআন', "Today's Quran")}</Text>
+          <Text style={st.muted}>{t('প্রতিদিন সকাল ৭টায় একটি আয়াত, চাপ দিলে সরাসরি সেই আয়াতে', 'One ayah every day at 7 am; tap to open it')}</Text>
+        </View>
+        <Switch value={prefs.nq} onValueChange={(v) => { setPrefs({ nq: v }).then(() => v && syncDeenNotifications({ force: true, ask: true })); }} trackColor={{ true: C.blue, false: C.line }} thumbColor={C.white} accessibilityLabel={t('আজকের কুরআন নোটিফিকেশন', "Today's Quran notification")} />
+      </View>
 
       <Text style={st.h}>{t('অফলাইন', 'Offline')}</Text>
       <View style={st.autoRow}>

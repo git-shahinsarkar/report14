@@ -718,7 +718,8 @@ export function TabBar({ active, blurTarget }: { active: string; blurTarget?: Re
               accessibilityLabel={more ? t('আগের মেনুতে ফিরুন', 'Back to main menu') : t('আরো: কুরআন, হাদীস, সীরাহ ও সেটিং', 'More: Quran, Hadith, Seerah and Settings')}
               style={s.tab}
             >
-              <Animated.View style={[s.tabToggleIcon, { transform: [{ rotate: rot.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '90deg'] }) }] }]}>
+              {/* ✕ হলে নিচের লেখা মিলিয়ে যায়, তাই আইকন লেখার অর্ধেক উচ্চতা নেমে ঘরের ঠিক মাঝখানে বসে */}
+              <Animated.View style={[s.tabToggleIcon, { transform: [{ translateY: rot.interpolate({ inputRange: [0, 1], outputRange: [0, 8.5] }) }, { rotate: rot.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '90deg'] }) }] }]}>
                 <Animated.View style={[s.tabToggleBg, { opacity: rot, transform: [{ scale: rot.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }) }] }]} />
                 <Animated.View style={{ position: 'absolute', opacity: rot.interpolate({ inputRange: [0, 0.5, 1], outputRange: [1, 0, 0] }) }}>
                   <Icon name="more" size={21} color={C.muted} />

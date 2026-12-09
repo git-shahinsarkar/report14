@@ -77,6 +77,7 @@ import Summary from './src/screens/Summary';
 import Table from './src/screens/Table';
 import YearStats from './src/screens/YearStats';
 import QuranScreen from './src/screens/deen/Quran';
+import { SlideIn } from './src/screens/deen/parts';
 import QuranRead from './src/screens/deen/QuranRead';
 import HadithScreen from './src/screens/deen/Hadith';
 import { HadithRead, HadithSaved, HadithTopic } from './src/screens/deen/HadithPages';
@@ -84,6 +85,9 @@ import HadithBook from './src/screens/deen/HadithBook';
 import SeerahScreen from './src/screens/deen/Seerah';
 import SeerahPlayer from './src/screens/deen/SeerahPlayer';
 import { DeenSync } from './src/screens/deen/sync';
+
+/** কুরআন, হাদীস ও সীরাহর ভেতরের পাতা (খোলার সময় অ্যানিমেশন) */
+const DEEN_INNER = new Set<string>(['quranRead', 'hadithTopic', 'hadithRead', 'hadithBook', 'hadithSaved', 'seerahPlayer']);
 
 function Screen({ route, shopTab, back }: { route: Route; shopTab: boolean; back: () => void }) {
   switch (route.name) {
@@ -183,7 +187,7 @@ function Screen({ route, shopTab, back }: { route: Route; shopTab: boolean; back
     case 'quran':
       return <QuranScreen />;
     case 'quranRead':
-      return <QuranRead key={route.surah} surah={route.surah} ayah={route.ayah} />;
+      return <QuranRead key={route.surah + ':' + (route.juz ?? '')} surah={route.surah} ayah={route.ayah} juz={route.juz} />;
     case 'hadith':
       return <HadithScreen />;
     case 'hadithTopic':
@@ -337,7 +341,14 @@ function Main() {
           return (
             <View key={i + ':' + route.name} style={{ flex: 1, display: active ? 'flex' : 'none' }}>
               <Boundary where={route.name} onBack={stack.length > 1 ? back : undefined}>
-                <Screen route={route} shopTab={remote.shopTab} back={back} />
+                {/* কুরআন, হাদীস ও সীরাহর ভেতরের পাতা ডান দিক থেকে আলতো ঢুকে আসে */}
+                {DEEN_INNER.has(route.name) ? (
+                  <SlideIn>
+                    <Screen route={route} shopTab={remote.shopTab} back={back} />
+                  </SlideIn>
+                ) : (
+                  <Screen route={route} shopTab={remote.shopTab} back={back} />
+                )}
               </Boundary>
             </View>
           );

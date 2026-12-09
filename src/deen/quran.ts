@@ -1,7 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import type { Track } from '../audio';
 import { getJson, isCached, peekJson } from './net';
 import { JUZ_START, SURAHS } from './quranMeta';
 import { RECITERS } from './prefs';
+import { pronounce } from './translit';
 
 /**
  * কুরআনের লেখা ও অনুবাদ: fawazahmed0/quran-api (jsDelivr CDN; না পেলে GitHub)।
@@ -43,12 +45,40 @@ export async function loadEditions(): Promise<Edition[]> {
   return out;
 }
 
+/** সহজ আরবি সংস্করণে প্রথম আয়াতের শুরুতে বিসমিল্লাহ জোড়া থাকে (ফাতিহা ছাড়া) — আলাদা করা */
+function stripBismillah(text: string, surah: number, verse: number): string {
+  if (surah === 1 || verse !== 1) return text;
+  const words = text.trim().split(/\s+/);
+  if (words.length > 4 && words[0].replace(/[\u064B-\u0655\u0670\u06DF-\u06ED]/g, '') === 'بسم') return words.slice(4).join(' ');
+  return text;
+}
+/** অনুবাদের শুরুর আয়াত-নম্বর ("১. ") আর পাদটীকার চিহ্ন ("[১]") বাদ */
+function cleanTr(text: string, verse: number): string {
+  const num = String(verse);
+  const bnNum = num.replace(/[0-9]/g, (d) => '০১২৩৪৫৬৭৮৯'[Number(d)]);
+  let t = text.replace(/\s*\[[০-৯0-9]{1,3}\]/g, '');
+  const m = t.match(/^\s*([০-৯0-9]+)\s*[.)।]\s*/);
+  if (m && (m[1] === num || m[1] === bnNum)) t = t.slice(m[0].length);
+  return t.trim();
+}
+
 /** একটি সূরার একটি সংস্করণ (আরবি বা অনুবাদ) */
 export async function loadChapter(edition: string, surah: number, keep: boolean): Promise<Verse[]> {
   if (!/^[a-z]{3}-[a-z0-9]+$/.test(edition) || surah < 1 || surah > 114) throw new Error('bad');
   const data = await withFallback<{ chapter?: Verse[] }>('editions/' + edition + '/' + surah + '.min.json', 'quran-' + edition, surah + '.json', keep);
   const list = Array.isArray(data.chapter) ? data.chapter : [];
-  return list.filter((v) => typeof v?.text === 'string' && Number.isInteger(v.verse)).map((v) => ({ chapter: surah, verse: v.verse, text: v.text }));
+  const arabic = edition.startsWith('ara-');
+  return list
+    .filter((v) => typeof v?.text === 'string' && Number.isInteger(v.verse))
+    .map((v) => ({ chapter: surah, verse: v.verse, text: arabic ? stripBismillah(v.text, surah, v.verse) : cleanTr(v.text, v.verse) }));
+}
+
+/** উচ্চারণের উৎস: হরকতসহ সহজ আরবি */
+export const PRON_SOURCE = 'ara-quransimple';
+/** একটি সূরার উচ্চারণ (বাংলা বা ইংরেজি হরফে) — আয়াত → লেখা */
+export async function loadPron(surah: number, lang: 'bn' | 'en', keep: boolean): Promise<Map<number, string>> {
+  const ar = await loadChapter(PRON_SOURCE, surah, keep);
+  return new Map(ar.map((v) => [v.verse, pronounce(v.text, v.verse, lang)]));
 }
 
 export const chapterCached = (edition: string, surah: number) => isCached('quran-' + edition, surah + '.json');
@@ -71,9 +101,27 @@ export function fromGlobal(n: number): [number, number] {
   return [s, n - OFFSETS[s - 1]];
 }
 
-export function audioUrl(reciter: string, surah: number, ayah: number): string {
+/** তিলাওয়াতের অডিওর ঠিকানা; প্রথমটি না চললে পরেরগুলো (অন্য বিটরেট) */
+export function audioUrls(reciter: string, surah: number, ayah: number): string[] {
   const r = RECITERS.find((x) => x.id === reciter) ?? RECITERS[0];
-  return 'https://cdn.islamic.network/quran/audio/' + r.rate + '/' + r.id + '/' + globalAyah(surah, ayah) + '.mp3';
+  return r.rates.map((rate) => 'https://cdn.islamic.network/quran/audio/' + rate + '/' + r.id + '/' + globalAyah(surah, ayah) + '.mp3');
+}
+export const audioUrl = (reciter: string, surah: number, ayah: number) => audioUrls(reciter, surah, ayah)[0];
+
+/** পারার শুরু ও শেষ: [শুরুর সূরা, আয়াত, শেষের সূরা, আয়াত] */
+export function juzRange(juz: number): [number, number, number, number] {
+  const j = Math.min(30, Math.max(1, Math.round(juz)));
+  const [s1, a1] = JUZ_START[j - 1];
+  if (j === 30) return [s1, a1, 114, SURAHS[113][5]];
+  const [s2, a2] = JUZ_START[j];
+  return a2 > 1 ? [s1, a1, s2, a2 - 1] : [s1, a1, s2 - 1, SURAHS[s2 - 2][5]];
+}
+/** একটি পারার ভেতরের অংশগুলো: প্রতিটি সূরার কোন আয়াত থেকে কোন আয়াত */
+export function juzParts(juz: number): { s: number; from: number; to: number }[] {
+  const [s1, a1, s2, a2] = juzRange(juz);
+  const out: { s: number; from: number; to: number }[] = [];
+  for (let s = s1; s <= s2; s++) out.push({ s, from: s === s1 ? a1 : 1, to: s === s2 ? a2 : SURAHS[s - 1][5] });
+  return out;
 }
 
 /** কোন পারার কোন সূরা থেকে শুরু */
@@ -144,4 +192,10 @@ export async function markEver(ids: number[]): Promise<number> {
   let n = 0;
   for (let i = 0; i < next.length; i++) if (next.charCodeAt(i) === 49) n++;
   return n;
+}
+
+/** এক আয়াতের তিলাওয়াতের ট্র্যাক (প্লেয়ারের জন্য) */
+export function ayahTrack(reciterId: string, s: number, a: number, title: string, artist: string): Track {
+  const urls = audioUrls(reciterId, s, a);
+  return { id: reciterId + '-' + s + '-' + a, kind: 'quran', url: urls[0], alt: urls.slice(1), title, artist, ref: s + ':' + a };
 }

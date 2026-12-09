@@ -1,15 +1,15 @@
-import React, { useCallback, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Svg, { Polygon } from 'react-native-svg';
 import { addDays, dateKey } from '../../bn';
-import { useAudio, toggle } from '../../audio';
+import { stop, useAudio, toggle } from '../../audio';
 import { DeenIcon, Icon, IconName } from '../../icons';
 import { useT } from '../../i18n';
 import { useNav } from '../../nav';
 import { Day, DayMap, emptyDay, useStore } from '../../store';
 import { C, F, R } from '../../theme';
-import { Dialog } from '../../ui';
+import { Dialog, useGlass, useTabSpace } from '../../ui';
 
 /** পাঁচ কোনার বিন্দু (জ্যামিতিক কেন্দ্রে লেখা বসে) */
 export function pentPoints(cx: number, cy: number, r: number): string {
@@ -144,28 +144,75 @@ export function useStreak(field: 'til' | 'had'): number {
   return n;
 }
 
-/** নিচের ছোট প্লেয়ার (কুরআন বা সীরাহ বাজলে) */
+/** নিচের ছোট প্লেয়ারের অবস্থান: মেনুর ঠিক ওপরে, অল্প ফাঁক রেখে */
+export function useMiniBottom(): number {
+  const tabSpace = useTabSpace();
+  // লিকুইড গ্লাসে মেনু লেখার ওপর ভাসে, তাই মেনুর উচ্চতা বাদ দিয়ে বসে; ক্লাসিকে মেনু আলাদা জায়গা নেয়
+  return useGlass() ? tabSpace - 14 : 8;
+}
+
+/** নিচের ছোট প্লেয়ার (কুরআন বা সীরাহ বাজলে); বাঁয়ের ✕ চাপলে বন্ধ হয়ে সরে যায় */
 export function MiniPlayer({ kind, bottom }: { kind: 'quran' | 'seerah'; bottom: number }) {
   const a = useAudio();
   const nav = useNav();
   const t = useT();
-  if (!a.current || a.current.kind !== kind) return null;
+  const show = !!a.current && a.current.kind === kind;
+  const rise = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (show) Animated.spring(rise, { toValue: 1, useNativeDriver: true, damping: 16, stiffness: 200 }).start();
+    else rise.setValue(0);
+  }, [show, rise]);
+  if (!show || !a.current) return null;
   const pct = a.duration > 0 ? Math.min(1, a.time / a.duration) : 0;
+  const open = () => {
+    if (kind === 'seerah') nav.go({ name: 'seerahPlayer' });
+    else {
+      const [s, ay] = (a.current?.ref ?? '1:1').split(':').map(Number);
+      if (s >= 1 && s <= 114) nav.go({ name: 'quranRead', surah: s, ayah: ay });
+    }
+  };
   return (
-    <View style={[st.mini, { bottom }]}>
-      <Pressable style={st.miniMain} onPress={() => (kind === 'seerah' ? nav.go({ name: 'seerahPlayer' }) : null)} accessibilityRole="button" accessibilityLabel={a.current.title}>
+    <Animated.View style={[st.mini, { bottom, opacity: rise, transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [30, 0] }) }] }]}>
+      <Pressable style={st.miniMain} onPress={open} accessibilityRole="button" accessibilityLabel={a.current.title}>
         <PentaMark size={44} radius={12}><Icon name={kind === 'seerah' ? 'headphones' : 'play'} size={18} color={C.white} width={2} /></PentaMark>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={st.miniTitle} numberOfLines={1}>{a.current.title}</Text>
           <Text style={st.miniSub} numberOfLines={1}>{a.current.artist}</Text>
         </View>
       </Pressable>
+      <Pressable onPress={stop} accessibilityRole="button" accessibilityLabel={t('প্লেয়ার বন্ধ করুন', 'Close player')} hitSlop={6} style={st.miniClose}>
+        <Icon name="close" size={18} color={C.muted} width={2.2} />
+      </Pressable>
       <Pressable onPress={toggle} accessibilityRole="button" accessibilityLabel={a.playing ? t('থামান', 'Pause') : t('চালান', 'Play')} style={st.miniBtn}>
         <Icon name={a.playing ? 'pause' : 'play'} size={18} color={C.white} />
       </Pressable>
       <View style={[st.miniBar, { width: (pct * 100 + '%') as `${number}%` }]} />
-    </View>
+    </Animated.View>
   );
+}
+
+/** পাতা খোলার সময় ডান দিক থেকে আলতো ঢুকে আসা (কুরআন, হাদীস ও সীরাহর ভেতরের পাতাগুলো) */
+export function SlideIn({ children }: { children: React.ReactNode }) {
+  const v = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(v, { toValue: 1, duration: 280, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+  }, [v]);
+  return <Animated.View style={{ flex: 1, opacity: v, transform: [{ translateX: v.interpolate({ inputRange: [0, 1], outputRange: [36, 0] }) }] }}>{children}</Animated.View>;
+}
+
+/** k বদলালে ভেতরের অংশ আলতো করে ভেসে ওঠে (ট্যাব/ফিল্টার বদলের সময়) */
+export function FadeSwap({ k, children }: { k: string; children: React.ReactNode }) {
+  const v = useRef(new Animated.Value(1)).current;
+  const first = useRef(true);
+  useLayoutEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    v.setValue(0);
+    Animated.timing(v, { toValue: 1, duration: 240, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+  }, [k, v]);
+  return <Animated.View style={{ opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }] }}>{children}</Animated.View>;
 }
 
 export const st = StyleSheet.create({
@@ -187,5 +234,6 @@ export const st = StyleSheet.create({
   miniTitle: { fontFamily: F.b6, fontSize: 14, color: C.navy },
   miniSub: { fontFamily: F.b4, fontSize: 12, color: C.muted },
   miniBtn: { width: 46, height: 46, borderRadius: 23, backgroundColor: C.blue, alignItems: 'center', justifyContent: 'center' },
+  miniClose: { width: 38, height: 38, borderRadius: 19, backgroundColor: C.ground, alignItems: 'center', justifyContent: 'center' },
   miniBar: { position: 'absolute', left: 0, bottom: 0, height: 3, backgroundColor: C.sky },
 });

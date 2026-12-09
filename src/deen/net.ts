@@ -88,8 +88,21 @@ async function fetchText(url: string, timeoutMs = 25000): Promise<string> {
  */
 export async function getJson<T>(url: string, sub: string, name: string, opts: { keep: boolean; maxAgeMs?: number }): Promise<T> {
   const key = sub + '/' + name;
-  if (mem.has(key)) return mem.get(key) as T;
   const f = cacheFile(sub, name);
+  if (mem.has(key)) {
+    const data = mem.get(key) as T;
+    // আগে না রেখে শুধু পড়া হয়েছিল, এখন রাখতে বলা হলে (যেমন ডাউনলোড বোতাম) ফোনে লিখে দেয়
+    if (opts.keep && f && !names(sub).has(safe(name))) {
+      try {
+        if (!f.exists) f.create({ intermediates: true });
+        await f.write(JSON.stringify(data));
+        remember(sub, name, true);
+      } catch {
+        // জায়গা না থাকলেও পড়া চলে
+      }
+    }
+    return data;
+  }
   if (f && f.exists) {
     try {
       const data = JSON.parse(await f.text()) as T;
@@ -185,6 +198,15 @@ export function downloadAudio(url: string, sub: string, name: string): Promise<s
   })();
   busy.set(id, job);
   return job;
+}
+
+/** কয়েকটি বিকল্প ঠিকানা: প্রথমটি না পেলে পরেরটি থেকে নামায় */
+export async function downloadAny(urls: string[], sub: string, name: string): Promise<string | null> {
+  for (const u of urls) {
+    const got = await downloadAudio(u, sub, name);
+    if (got) return got;
+  }
+  return null;
 }
 
 export function removeAudio(sub: string, name: string) {

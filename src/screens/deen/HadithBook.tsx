@@ -7,6 +7,7 @@ import { useT } from '../../i18n';
 import { useNav } from '../../nav';
 import { C, F, R } from '../../theme';
 import { Btn, Header, s, useToast } from '../../ui';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDeenPrefs } from '../../deen/prefs';
 import { BookHadith, bookRead, bookSection, markBookRead } from '../../deen/hadith';
 import { BOOKS } from '../../deen/hadithBooks';
@@ -25,6 +26,7 @@ export default function HadithBook({ book, section }: { book: string; section?: 
   const t = useT();
   const b = BOOKS.find((x) => x.id === book) ?? BOOKS[0];
   const [read, setRead] = useState<Set<string>>(new Set());
+  const insets = useSafeAreaInsets();
 
   useEffect(() => {
     bookRead(b.id).then(setRead);
@@ -34,7 +36,8 @@ export default function HadithBook({ book, section }: { book: string; section?: 
     return (
       <View style={s.screen}>
         <Header title={t(b.bn, b.en)} subtitle={t(b.by[0], b.by[1]) + ' · ' + t.n(b.total) + t(' হাদীস', ' hadith')} onBack={nav.back} />
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 14, paddingTop: 12 }} style={{ flexGrow: 0 }}>
+        {/* কিতাবের সারি: নিজের উচ্চতা নিয়ে বসে, তাই লেখা নিচে কাটে না */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.chipRow} style={st.chipScroll}>
           {BOOKS.map((x) => (
             <Pressable key={x.id} onPress={() => nav.replace({ name: 'hadithBook', book: x.id })} accessibilityRole="tab" accessibilityState={{ selected: x.id === b.id }} style={[st.bookChip, x.id === b.id && st.bookChipOn]}>
               <Text style={[st.bookChipText, x.id === b.id && { color: C.white }]} numberOfLines={1}>{t(x.bn, x.en)}</Text>
@@ -44,7 +47,7 @@ export default function HadithBook({ book, section }: { book: string; section?: 
         <FlatList
           data={b.sections}
           keyExtractor={(x) => String(x[0])}
-          contentContainerStyle={{ padding: 14, gap: 8, paddingBottom: 40 }}
+          contentContainerStyle={{ padding: 14, paddingTop: 4, gap: 8, paddingBottom: 32 + insets.bottom }}
           ListHeaderComponent={
             <View style={st.progress}>
               <Text style={st.h}>{t('আপনার অগ্রগতি', 'Your progress')}</Text>
@@ -86,6 +89,7 @@ function Section({ bookId, section }: { bookId: string; section: number }) {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [err, setErr] = useState(false);
   const [showAr, setShowAr] = useState(true);
+  const insets = useSafeAreaInsets();
 
   const load = useCallback(() => {
     setErr(false);
@@ -123,7 +127,7 @@ function Section({ bookId, section }: { bookId: string; section: number }) {
         <FlatList
           data={rows}
           keyExtractor={(h) => String(h.n)}
-          contentContainerStyle={{ padding: 14, gap: 12, paddingBottom: 40 }}
+          contentContainerStyle={{ padding: 14, gap: 12, paddingBottom: 28 + insets.bottom }}
           onViewableItemsChanged={onViewable}
           viewabilityConfig={{ itemVisiblePercentThreshold: 50, minimumViewTime: 2500 }}
           extraData={showAr}
@@ -192,9 +196,11 @@ function Section({ bookId, section }: { bookId: string; section: number }) {
 }
 
 const st = StyleSheet.create({
-  bookChip: { height: 38, paddingHorizontal: 14, borderRadius: 19, borderWidth: 1, borderColor: C.line, backgroundColor: C.white, justifyContent: 'center' },
+  chipScroll: { flexGrow: 0, flexShrink: 0 },
+  chipRow: { gap: 8, paddingHorizontal: 14, paddingTop: 12, paddingBottom: 10, alignItems: 'center' },
+  bookChip: { minHeight: 40, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, borderWidth: 1, borderColor: C.line, backgroundColor: C.white, justifyContent: 'center' },
   bookChipOn: { backgroundColor: C.navy, borderColor: C.navy },
-  bookChipText: { fontFamily: F.b6, fontSize: 13.5, color: C.navy },
+  bookChipText: { fontFamily: F.b6, fontSize: 13.5, lineHeight: 20, color: C.navy },
   progress: { backgroundColor: C.white, borderWidth: 1, borderColor: C.line, borderRadius: 20, padding: 14, gap: 6, marginBottom: 4 },
   h: { fontFamily: F.h6, fontSize: 16, color: C.navy },
   track: { height: 6, borderRadius: 3, backgroundColor: C.lineSoft, overflow: 'hidden' },

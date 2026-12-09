@@ -25,7 +25,7 @@ export function useHadithActions() {
     const has = isSaved(h.k, h.id);
     const next = has ? saved.filter((x) => !(x.k === h.k && x.id === h.id)) : [h, ...saved].slice(0, 300);
     setPrefs({ hsaved: JSON.stringify(next) });
-    toast(has ? t('সংরক্ষণ থেকে সরানো হলো', 'Removed from saved') : t('সংরক্ষণ করা হলো — মুখস্থ কার্ডেও আসবে', 'Saved — also added to memorise cards'));
+    toast(has ? t('সংরক্ষণ থেকে সরানো হলো', 'Removed from saved') : t('সংরক্ষণ করা হলো', 'Saved'));
   };
   const addToReport = async (key: string) => {
     const ok = await markAdded(dateKey(new Date()), key);
@@ -253,6 +253,7 @@ export function HadithTopic({ id, title }: { id: string; title: string }) {
     [t.lang, id, prefs.auto]
   );
   useEffect(() => load(1), [load]);
+  const insets = useSafeAreaInsets();
 
   return (
     <View style={s.screen}>
@@ -260,7 +261,7 @@ export function HadithTopic({ id, title }: { id: string; title: string }) {
       <FlatList
         data={items}
         keyExtractor={(x) => x.id}
-        contentContainerStyle={{ padding: 14, gap: 10, paddingBottom: 40 }}
+        contentContainerStyle={{ padding: 14, gap: 10, paddingBottom: 32 + insets.bottom }}
         renderItem={({ item, index }) => (
           <Pressable onPress={() => nav.go({ name: 'hadithRead', id: item.id })} accessibilityRole="button" style={({ pressed }) => [st.item, pressed && { opacity: 0.85 }]}>
             <View style={st.num}><Text style={st.numText}>{t.n(index + 1)}</Text></View>
@@ -282,13 +283,14 @@ export function HadithSaved() {
   const nav = useNav();
   const t = useT();
   const { saved, toggleSave } = useHadithActions();
+  const insets = useSafeAreaInsets();
   return (
     <View style={s.screen}>
       <Header title={t('সংরক্ষিত হাদীস', 'Saved hadith')} subtitle={t.n(saved.length) + t('টি', '')} onBack={nav.back} />
       <FlatList
         data={saved}
         keyExtractor={(x) => x.k + x.id}
-        contentContainerStyle={{ padding: 14, gap: 10, paddingBottom: 40 }}
+        contentContainerStyle={{ padding: 14, gap: 10, paddingBottom: 32 + insets.bottom }}
         ListEmptyComponent={<Empty icon="bookmark" title={t('এখনো কিছু সংরক্ষণ করা হয়নি', 'Nothing saved yet')} sub={t('হাদীস পড়ার সময় বুকমার্ক চাপুন', 'Tap the bookmark while reading')} />}
         renderItem={({ item }) => {
           const go = () => {

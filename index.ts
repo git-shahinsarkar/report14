@@ -8,6 +8,7 @@ import * as TaskManager from 'expo-task-manager';
 
 import App from './App';
 import { BACKUP_TASK, runDueBackup } from './src/drive';
+import { DEEN_NOTIFY_TASK, syncDeenNotifications } from './src/deen/notify';
 
 // দৈনিক Drive ব্যাকআপ: ফোন অ্যাপকে পেছনে জাগালে (অ্যাপ বন্ধ থাকলেও) এই কাজটি চলে।
 // কাজটি সবার আগে, অ্যাপের পর্দার বাইরে সংজ্ঞায়িত থাকতে হয়, যাতে পর্দা ছাড়াই চালু হলে খুঁজে পায়।
@@ -15,6 +16,15 @@ if (Platform.OS !== 'web') {
   TaskManager.defineTask(BACKUP_TASK, async () => {
     try {
       await runDueBackup();
+      return BackgroundTask.BackgroundTaskResult.Success;
+    } catch {
+      return BackgroundTask.BackgroundTaskResult.Failed;
+    }
+  });
+  // আজকের কুরআন/হাদীস আর রিপোর্টের কথা মনে করানোর নোটিফিকেশন সামনের দিনগুলোর জন্য টাটকা রাখা
+  TaskManager.defineTask(DEEN_NOTIFY_TASK, async () => {
+    try {
+      await syncDeenNotifications();
       return BackgroundTask.BackgroundTaskResult.Success;
     } catch {
       return BackgroundTask.BackgroundTaskResult.Failed;

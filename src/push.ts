@@ -69,6 +69,12 @@ export async function syncPush(): Promise<void> {
   await setPush(true);
 }
 
+const todayKey = () => {
+  const d = new Date();
+  const p2 = (n: number) => (n < 10 ? '0' + n : '' + n);
+  return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate());
+};
+
 /** নোটিফিকেশনের ভেতরের নির্দেশ → অ্যাপের কোন পাতা (url হলে ব্রাউজারের ঠিকানা) */
 export function routeFromData(data: unknown): Route | { url: string } | null {
   if (!data || typeof data !== 'object') return null;
@@ -93,6 +99,15 @@ export function routeFromData(data: unknown): Route | { url: string } | null {
       return { name: 'inbox' };
     case 'update':
       return { name: 'settings', section: 'update' };
+    case 'quran': {
+      const m = target.match(/^(\d{1,3}):(\d{1,3})$/);
+      const s = m ? Number(m[1]) : 0;
+      return s >= 1 && s <= 114 ? { name: 'quranRead', surah: s, ayah: Number(m?.[2]) || 1 } : { name: 'quran' };
+    }
+    case 'hadith':
+      return /^\d{1,8}$/.test(target) ? { name: 'hadithRead', id: target } : { name: 'hadith' };
+    case 'daily':
+      return { name: 'daily', date: /^\d{4}-\d{2}-\d{2}$/.test(target) ? target : todayKey() };
     case 'namaz': {
       const d = new Date();
       const p2 = (n: number) => (n < 10 ? '0' + n : '' + n);

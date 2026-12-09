@@ -58,7 +58,7 @@ export type Route =
   | { name: 'shopAccount' }
   // কুরআন, হাদীস, সীরাহ ("আরো" মেনু)
   | { name: 'quran' }
-  | { name: 'quranRead'; surah: number; ayah?: number }
+  | { name: 'quranRead'; surah: number; ayah?: number; juz?: number }
   | { name: 'hadith' }
   | { name: 'hadithTopic'; id: string; title: string }
   | { name: 'hadithRead'; id: string }
