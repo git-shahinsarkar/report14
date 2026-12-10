@@ -15,7 +15,7 @@ import { useHero, useNowMin } from '../../hero/useHero';
 import { BoardTab, CampaignTab } from './HeroBoard';
 import { ProgressTab } from './HeroProgress';
 import { useNavT } from '../../i18n';
-import { Bar, FadeUp, H, HeroTabBar, HeroTabItem, hs, Orb, PentRing, PtsTag, Pulse, Tint, useBarSpace } from './parts';
+import { CountUp, FadeUp, Stagger, GlowBar, H, HeroTabBar, HeroTabItem, hs, Orb, PentRing, PtsTag, Pulse, sk, SKY, SkyCard, SkyPill, Tint, useBarSpace } from './parts';
 
 const TABS: (HeroTabItem<HeroTab> & { en: string })[] = [
   { id: 'today', label: 'আজ', en: 'Today', icon: 'today' },
@@ -80,7 +80,7 @@ export default function Hero({ tab: initial }: { tab?: HeroTab }) {
 function TodayTab({ H: d }: { H: HeroData }) {
   const nav = useNav();
   return (
-    <>
+    <Stagger>
       <Summary H={d} />
       <FajrCard H={d} />
       <PalCard H={d} />
@@ -89,7 +89,7 @@ function TodayTab({ H: d }: { H: HeroData }) {
       <Group>
         <Row icon="info" title="পয়েন্ট ও নিয়ম" sub="কোন কাজে কত পয়েন্ট, ধারা, ফ্রিজ, ফজর সাথী — সব এক পাতায়" onPress={() => nav.go({ name: 'heroRules' })} last />
       </Group>
-    </>
+    </Stagger>
   );
 }
 
@@ -106,72 +106,78 @@ function Summary({ H: d }: { H: HeroData }) {
     { icon: 'quran', label: 'কুরআন', done: !!t && t.qsec >= PTS.minQuranSec, sub: bn(Math.min(5, qMin)) + '/৫ মিনিট' },
   ];
   const ok = core.every((x) => x.done);
+  const n = core.filter((x) => x.done).length;
   return (
-    <Card>
-      <View style={hs.row}>
-        <PentRing pct={pts / DAY_TARGET} size={112} stroke={8}>
+    <SkyCard glow={Math.min(1, pts / DAY_TARGET)} moon={[340, 34]} halo={0.8}>
+      <View style={{ paddingRight: 70 }}>
+        <Text style={sk.kicker}>আজকের অগ্রগতি</Text>
+        <Text style={sk.h2} numberOfLines={1}>
+          {longDate(d.today)}
+        </Text>
+      </View>
+      <View style={[hs.row, { gap: 16 }]}>
+        <PentRing pct={pts / DAY_TARGET} size={124} stroke={8} dark>
           <Text style={st.ringSmall}>আজ</Text>
-          <Text style={st.ringNum} accessibilityLabel={'আজ ' + bn(pts) + ' পয়েন্ট'}>
-            {bn(pts)}
-          </Text>
+          <CountUp n={pts} style={st.ringNum} />
           <Text style={st.ringSmall}>/{bn(DAY_TARGET)}</Text>
         </PentRing>
-        <View style={{ flex: 1, gap: 10 }}>
-          <View style={{ gap: 4 }}>
-            <Text style={hs.label}>
-              স্তর {bn((lv?.i ?? 0) + 1)} · মোট {bn(extra?.total ?? 0)}
-            </Text>
-            <Text style={hs.h2} numberOfLines={1}>
-              {lv?.name ?? 'সূচনা'}
-            </Text>
-            <Bar pct={lv?.pct ?? 0} color={H.dawn1} />
-            <Text style={hs.small} numberOfLines={1}>
-              {lv?.next ? 'আর ' + bn(lv.left) + ' পয়েন্টে “' + lv.next.name + '”' : 'সর্বোচ্চ স্তর'}
-            </Text>
-          </View>
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Mini icon="fire" tint={C.amberLine} value={bn(calc?.streak ?? 0) + ' দিন'} label="ধারা" />
-            <Mini icon="medal" tint={C.blue} value={me?.week.rank ? '#' + bn(me.week.rank) : '—'} label="এই সপ্তাহে" />
-          </View>
+        <View style={{ flex: 1, gap: 6 }}>
+          <Text style={sk.kicker}>
+            স্তর {bn((lv?.i ?? 0) + 1)} · মোট {bn(extra?.total ?? 0)}
+          </Text>
+          <Text style={[sk.title, { fontSize: 19 }]} numberOfLines={1}>
+            {lv?.name ?? 'সূচনা'}
+          </Text>
+          <GlowBar pct={lv?.pct ?? 0} />
+          <Text style={sk.small} numberOfLines={2}>
+            {lv?.next ? 'আর ' + bn(lv.left) + ' পয়েন্টে “' + lv.next.name + '”' : 'সর্বোচ্চ স্তর — মাশাআল্লাহ'}
+          </Text>
         </View>
       </View>
-      <View style={hs.sep} />
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <Mini icon="fire" tint={SKY.flame} value={bn(calc?.streak ?? 0) + ' দিন'} label="ধারা" />
+        <Mini icon="medal" tint={SKY.glow} value={me?.week.rank ? '#' + bn(me.week.rank) : '—'} label="এই সপ্তাহে" />
+        <Mini icon="check" tint={SKY.green} value={bn(n) + '/৩'} label="আজকের শর্ত" />
+      </View>
+      <View style={st.skyLine} />
       <View style={{ gap: 10 }}>
         <View style={[hs.row, { justifyContent: 'space-between' }]}>
-          <Text style={hs.h3}>{ok ? 'আজ সফল দিন — ধারা চলছে' : 'সফল দিনের তিন শর্ত'}</Text>
-          {ok ? <Icon name="check" size={20} width={2.6} color={C.green} /> : null}
+          <Text style={sk.h2}>{ok ? 'আজ সফল দিন — ধারা চলছে' : 'সফল দিনের তিন শর্ত'}</Text>
+          {ok ? <Icon name="check" size={20} width={2.6} color={SKY.green} /> : null}
         </View>
         <View style={{ flexDirection: 'row', gap: 8 }}>
           {core.map((c) => (
-            <View key={c.label} style={[st.core, c.done && st.coreOn]} accessible accessibilityLabel={c.label + (c.done ? ', হয়েছে' : ', বাকি: ' + c.sub)}>
-              <View style={[st.coreDot, c.done && { backgroundColor: C.green, borderColor: C.green }]}>
-                <Icon name={c.done ? 'check' : c.icon} size={15} width={2.4} color={c.done ? C.white : C.muted} />
+            <SkyPill key={c.label} on={c.done} style={st.core}>
+              <View accessible accessibilityLabel={c.label + (c.done ? ', হয়েছে' : ', বাকি: ' + c.sub)} style={{ alignItems: 'center', gap: 3 }}>
+                <View style={[st.coreDot, c.done && st.coreDotOn]}>
+                  <Icon name={c.done ? 'check' : c.icon} size={15} width={2.4} color={c.done ? C.navy : SKY.ink} />
+                </View>
+                <Text style={st.coreLabel}>{c.label}</Text>
+                <Text style={[sk.small, c.done && { color: SKY.green }]} numberOfLines={1}>
+                  {c.sub}
+                </Text>
               </View>
-              <Text style={st.coreLabel}>{c.label}</Text>
-              <Text style={hs.small} numberOfLines={1}>
-                {c.sub}
-              </Text>
-            </View>
+            </SkyPill>
           ))}
         </View>
       </View>
-    </Card>
+    </SkyCard>
   );
 }
 
 function Mini({ icon, value, label, tint }: { icon: IconName; value: string; label: string; tint: string }) {
   return (
-    <View style={st.mini}>
+    <SkyPill style={st.mini}>
       <Icon name={icon} size={16} width={2.2} color={tint} />
       <View style={{ flexShrink: 1 }}>
-        <Text style={st.miniVal} numberOfLines={1}>
+        <Text style={sk.val} numberOfLines={1}>
           {value}
         </Text>
         <Text style={st.miniLabel} numberOfLines={1}>
           {label}
         </Text>
       </View>
-    </View>
+    </SkyPill>
   );
 }
 
@@ -217,9 +223,9 @@ function FajrCard({ H: d }: { H: HeroData }) {
     <Card style={state === 'open' ? st.glow : undefined}>
       <View style={hs.row}>
         {state === 'open' || state === 'done' ? (
-          <Orb hero="sunrise" color={state === 'done' ? C.green : H.gold} bg={state === 'done' ? H.greenSoft : H.goldSoft} size={46} />
+          state === 'done' ? <Orb hero="sunrise" color={C.green} bg={H.greenSoft} size={46} /> : <Orb hero="sunrise" grad size={46} />
         ) : (
-          <Orb icon="moon" color={H.gold} bg={H.goldSoft} size={46} />
+          <Orb icon="moon" color={H.ink} bg={H.soft} size={46} />
         )}
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={hs.label}>ফজরের চেক-ইন · +{bn(PTS.fajr)}</Text>
@@ -258,7 +264,7 @@ function PalCard({ H: d }: { H: HeroData }) {
   return (
     <Card>
       <View style={hs.row}>
-        <Orb hero="pal" size={46} />
+        <Orb hero="pal" grad size={46} />
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={hs.label}>ফজর সাথী</Text>
           <Text style={hs.h2}>একে অন্যকে জাগিয়ে দিন</Text>
@@ -280,7 +286,7 @@ function PalCard({ H: d }: { H: HeroData }) {
         <Btn title="স্ক্যান" icon="scan" onPress={() => nav.go({ name: 'scan' })} style={{ flex: 1 }} />
       </View>
       <View style={[hs.row, { gap: 10 }]}>
-        <Icon name="mosque" size={18} width={2} color={H.gold} />
+        <Icon name="mosque" size={18} width={2} color={H.ink} />
         <Text style={[hs.small, { flex: 1 }]}>
           মসজিদে ফজরের QR থাকলে একই "স্ক্যান" দিয়ে স্ক্যান করুন · +১০ (দিনে একবার){me?.fajr.mosque ? ' — আজ: ' + me.fajr.mosque + ' ✓' : ''}
         </Text>
@@ -298,7 +304,7 @@ function AlarmCard() {
     <Pressable onPress={() => nav.go({ name: 'heroAlarm' })} accessibilityRole="button" accessibilityLabel="ফজর অ্যালার্ম" style={({ pressed }) => (pressed ? { opacity: 0.9 } : null)}>
       <Card>
         <View style={hs.row}>
-          <Orb hero="alarm" size={46} />
+          <Orb hero="alarm" grad size={46} />
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={hs.label}>ফজর অ্যালার্ম</Text>
             <Text style={hs.h2}>{on.length ? nextAlarmText(on) : 'এখনো কোনো অ্যালার্ম নেই'}</Text>
@@ -339,7 +345,7 @@ function Breakdown({ H: d }: { H: HeroData }) {
     <Card style={{ gap: 4 }}>
       <View style={[hs.row, { justifyContent: 'space-between', paddingBottom: 4 }]}>
         <Text style={hs.h2}>আজকের পয়েন্ট</Text>
-        <Text style={[hs.h2, { color: H.gold }]}>{bn(extra.todayTotal)}</Text>
+        <Text style={[hs.h2, { color: H.ink }]}>{bn(extra.todayTotal)}</Text>
       </View>
       {rows.map((r, i) => (
         <Pressable
@@ -349,8 +355,8 @@ function Breakdown({ H: d }: { H: HeroData }) {
           accessibilityRole={r.go ? 'button' : undefined}
           style={({ pressed }) => [st.brk, i === rows.length - 1 && { borderBottomWidth: 0 }, pressed && { opacity: 0.7 }]}
         >
-          <View style={[st.brkIcon, r.n > 0 && { backgroundColor: H.goldSoft }]}>
-            <Icon name={r.icon} size={17} width={2} color={r.n > 0 ? H.gold : C.muted} />
+          <View style={[st.brkIcon, r.n > 0 && { backgroundColor: H.soft }]}>
+            <Icon name={r.icon} size={17} width={2} color={r.n > 0 ? H.ink : C.muted} />
           </View>
           <View style={{ flex: 1, gap: 1 }}>
             <Text style={st.brkTitle}>{r.title}</Text>
@@ -368,8 +374,8 @@ function Breakdown({ H: d }: { H: HeroData }) {
         </View>
       ) : null}
       {yest && !yest.written && yest.d >= (d.log?.start ?? today) ? (
-        <Tint tone="gold" style={{ flexDirection: 'row', alignItems: 'flex-start', marginTop: 6 }}>
-          <Icon name="info" size={16} width={2.2} color={H.gold} />
+        <Tint tone="accent" style={{ flexDirection: 'row', alignItems: 'flex-start', marginTop: 6 }}>
+          <Icon name="info" size={16} width={2.2} color={H.ink} />
           <Text style={[hs.small, { flex: 1, color: C.navy2 }]}>গতকালের ({longDate(yest.d)}) রিপোর্ট এখনো লেখা হয়নি — আজ লিখলে +১০ পাবেন।</Text>
         </Tint>
       ) : null}
@@ -378,18 +384,18 @@ function Breakdown({ H: d }: { H: HeroData }) {
 }
 
 const st = StyleSheet.create({
-  ringSmall: { fontFamily: F.b4, fontSize: 11.5, color: C.muted, lineHeight: 15 },
-  ringNum: { fontFamily: F.h7, fontSize: 32, color: C.navy, lineHeight: 38 },
-  mini: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: C.ground, borderRadius: 12, paddingHorizontal: 9, paddingVertical: 7, borderWidth: 1, borderColor: C.lineSoft },
-  miniVal: { fontFamily: F.h6, fontSize: 14, color: C.navy, lineHeight: 19 },
-  miniLabel: { fontFamily: F.b4, fontSize: 11, color: C.muted, lineHeight: 14 },
-  core: { flex: 1, alignItems: 'center', gap: 3, paddingVertical: 10, borderRadius: 14, backgroundColor: C.ground, borderWidth: 1, borderColor: C.lineSoft },
-  coreOn: { backgroundColor: H.greenSoft, borderColor: C.greenLine },
-  coreDot: { width: 30, height: 30, borderRadius: 15, borderWidth: 1.5, borderColor: C.line, alignItems: 'center', justifyContent: 'center', backgroundColor: C.white },
-  coreLabel: { fontFamily: F.h6, fontSize: 13.5, color: C.navy, lineHeight: 19 },
-  glow: { borderColor: H.goldLine, borderWidth: 1.5 },
+  ringSmall: { fontFamily: F.b4, fontSize: 11.5, color: SKY.sub, lineHeight: 15 },
+  ringNum: { fontFamily: F.h7, fontSize: 33, color: SKY.ink, lineHeight: 39 },
+  mini: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 7, borderRadius: 13, paddingHorizontal: 9, paddingVertical: 7 },
+  miniLabel: { fontFamily: F.b4, fontSize: 11, color: SKY.mute, lineHeight: 14 },
+  skyLine: { height: 1, backgroundColor: 'rgba(255,255,255,0.1)' },
+  core: { flex: 1, alignItems: 'center', paddingVertical: 10, borderRadius: 15 },
+  coreDot: { width: 32, height: 32, borderRadius: 16, borderWidth: 1, borderColor: 'rgba(255,255,255,0.22)', backgroundColor: 'rgba(255,255,255,0.08)', alignItems: 'center', justifyContent: 'center' },
+  coreDotOn: { backgroundColor: SKY.green, borderColor: SKY.green },
+  coreLabel: { fontFamily: F.h6, fontSize: 13.5, color: SKY.ink, lineHeight: 19 },
+  glow: { borderColor: H.sky, borderWidth: 1.5 },
   brk: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.lineSoft },
   brkIcon: { width: 34, height: 34, borderRadius: 11, backgroundColor: C.ground, alignItems: 'center', justifyContent: 'center' },
   brkTitle: { fontFamily: F.b6, fontSize: 14.5, color: C.navy, lineHeight: 20 },
-  mult: { fontFamily: F.h6, fontSize: 12.5, color: H.gold, backgroundColor: H.goldSoft, paddingHorizontal: 10, paddingVertical: 3, borderRadius: 10, overflow: 'hidden', borderWidth: 1, borderColor: H.goldLine },
+  mult: { fontFamily: F.h6, fontSize: 12.5, color: H.ink, backgroundColor: H.soft, paddingHorizontal: 10, paddingVertical: 3, borderRadius: 10, overflow: 'hidden', borderWidth: 1, borderColor: H.line },
 });

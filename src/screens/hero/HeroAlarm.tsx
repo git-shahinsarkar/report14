@@ -163,7 +163,7 @@ function Editor({ value, onChange, onSave, onCancel, onDelete, fajrStart }: { va
 const st = StyleSheet.create({
   item: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   time: { fontFamily: F.h7, fontSize: 30, color: C.navy, lineHeight: 38 },
-  editor: { borderColor: H.goldLine, borderWidth: 1.5 },
+  editor: { borderColor: H.line, borderWidth: 1.5 },
   label: { fontFamily: F.b6, fontSize: 14, color: C.navy, lineHeight: 20 },
   input: { height: 46, borderRadius: 12, borderWidth: 1, borderColor: C.line, backgroundColor: C.white, paddingHorizontal: 12, fontFamily: F.b5, fontSize: 15, color: C.navy },
   empty: { width: 72, height: 72, borderRadius: 24, backgroundColor: C.sky100, alignItems: 'center', justifyContent: 'center' },

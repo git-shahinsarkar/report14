@@ -10,7 +10,7 @@ import { useActive, useNav } from '../../nav';
 import { errText, fetchMe, QrSeed, qrCode, qrSeed, useHeroMe, WINDOW_SEC } from '../../hero/api';
 import { markAwake } from '../../hero/actions';
 import { FAJR_OPEN, useNowMin } from '../../hero/useHero';
-import { Bar, H, hs } from './parts';
+import { GlowBar, H, hs, sk, SKY, SkyCard } from './parts';
 import { C } from '../../theme';
 import { Btn, Card, Header, s } from '../../ui';
 
@@ -84,11 +84,12 @@ export default function HeroQr() {
       <Header title="আমার ভোরের QR" subtitle="ফজর সাথী" onBack={nav.back} />
       <ScrollView contentContainerStyle={[s.body, { paddingBottom: insets.bottom + 30, gap: 14 }]}>
         {!open ? (
-          <Card style={{ alignItems: 'center', paddingVertical: 28 }}>
-            <Icon name="crescent" size={46} width={1.8} color={H.gold} />
-            <Text style={hs.h2}>QR খোলে শুধু ভোরে</Text>
-            <Text style={[hs.p, { textAlign: 'center' }]}>প্রতিদিন ভোর ৩:৩০ থেকে সকাল ৭:৩০ পর্যন্ত এখানে আপনার QR দেখাবে। ফজরে উঠে সাথীর সাথে স্ক্যান করুন।</Text>
-          </Card>
+          <SkyCard moon={[200, 46]} halo={1.1} glow={0} pad={22}>
+            <View style={{ alignItems: 'center', gap: 6, paddingTop: 96, paddingBottom: 40 }}>
+              <Text style={sk.title}>QR খোলে শুধু ভোরে</Text>
+              <Text style={[sk.body, { textAlign: 'center' }]}>প্রতিদিন ভোর ৩:৩০ থেকে সকাল ৭:৩০ পর্যন্ত এখানে আপনার QR দেখাবে। ফজরে উঠে সাথীর সাথে স্ক্যান করুন।</Text>
+            </View>
+          </SkyCard>
         ) : happy ? (
           <Animated.View style={{ transform: [{ scale: pop.interpolate({ inputRange: [0, 1], outputRange: [0.7, 1] }) }], opacity: pop }}>
             <Card style={{ alignItems: 'center', paddingVertical: 30, borderColor: C.greenLine, borderWidth: 1.5 }}>
@@ -113,16 +114,19 @@ export default function HeroQr() {
             <Text style={hs.small}>{err}</Text>
           </Card>
         ) : (
-          <>
-            <View style={st.card} accessible accessibilityLabel="সাথীকে দেখানোর QR কোড, প্রতি ৩০ সেকেন্ডে বদলায়">
-              {code ? <QRCode value={code.text} size={236} color={keep('#0B2434')} backgroundColor={keep('#FFFFFF')} quietZone={12} /> : <ActivityIndicator color={C.blue} style={{ height: 260 }} />}
-              <View style={{ alignSelf: 'stretch', gap: 6, marginTop: 10 }}>
-                <Bar pct={(code?.left ?? WINDOW_SEC) / WINDOW_SEC} color={keep('#F6A93B')} track={keep('#F1F5F8')} height={6} />
-                <Text style={st.left}>নতুন কোড {bn(code?.left ?? WINDOW_SEC)} সেকেন্ডে</Text>
-              </View>
+          <SkyCard moon={[350, 30]} halo={0.6} glow={0.6} pad={20}>
+            <View style={{ alignItems: 'center', gap: 2 }}>
+              <Text style={sk.kicker}>ফজর সাথী · ভোরের QR</Text>
+              <Text style={sk.title}>{me ? me.alias : 'সাথীকে দেখান'}</Text>
             </View>
-            {me ? <Text style={[hs.h2, { textAlign: 'center' }]}>{me.alias}</Text> : null}
-          </>
+            <View style={st.card} accessible accessibilityLabel="সাথীকে দেখানোর QR কোড, প্রতি ৩০ সেকেন্ডে বদলায়">
+              {code ? <QRCode value={code.text} size={228} color={keep('#0B2434')} backgroundColor={keep('#FFFFFF')} quietZone={12} /> : <ActivityIndicator color={C.blue} style={{ height: 252 }} />}
+            </View>
+            <View style={{ gap: 6, paddingHorizontal: 10, marginBottom: 10 }}>
+              <GlowBar pct={(code?.left ?? WINDOW_SEC) / WINDOW_SEC} height={5} />
+              <Text style={[sk.small, { textAlign: 'center', color: SKY.sub }]}>নতুন কোড {bn(code?.left ?? WINDOW_SEC)} সেকেন্ডে</Text>
+            </View>
+          </SkyCard>
         )}
 
         {open && !got && !happy ? (
@@ -140,7 +144,6 @@ export default function HeroQr() {
 }
 
 const st = StyleSheet.create({
-  card: { alignSelf: 'center', alignItems: 'center', backgroundColor: keep('#FFFFFF'), borderRadius: 28, padding: 18, width: 290, borderWidth: 1, borderColor: C.lineSoft, shadowColor: keep('#0B2434'), shadowOpacity: 0.1, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 4 },
-  left: { fontFamily: hs.small.fontFamily, fontSize: 12.5, color: keep('#5A4E78'), textAlign: 'center' },
+  card: { alignSelf: 'center', alignItems: 'center', backgroundColor: keep('#FFFFFF'), borderRadius: 26, padding: 12, shadowColor: keep('#000000'), shadowOpacity: 0.3, shadowRadius: 20, shadowOffset: { width: 0, height: 10 }, elevation: 8 },
   okCircle: { width: 84, height: 84, borderRadius: 42, backgroundColor: C.green, alignItems: 'center', justifyContent: 'center' },
 });

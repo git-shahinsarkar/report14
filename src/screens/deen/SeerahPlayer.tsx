@@ -6,9 +6,9 @@ import { dateKey } from '../../bn';
 import { next, playQueue, prev, seekBy, seekTo, setRate, setSleep, toggle, useAudio } from '../../audio';
 import { Icon } from '../../icons';
 import { useT } from '../../i18n';
-import { useNav } from '../../nav';
 import { C, F, R } from '../../theme';
 import { useToast } from '../../ui';
+import { useSheet } from '../../sheet';
 import { readList, useDeenPrefs } from '../../deen/prefs';
 import { cachedEpisodes, download, Episode, fmtTime, isDownloaded, listenLog, Series } from '../../deen/seerah';
 import { PentaMark } from './parts';
@@ -31,7 +31,7 @@ function SkipIcon({ back, label }: { back: boolean; label: string }) {
 
 /** সীরাহর পূর্ণ প্লেয়ার */
 export default function SeerahPlayer() {
-  const nav = useNav();
+  const sheet = useSheet();
   const t = useT();
   const toast = useToast();
   const insets = useSafeAreaInsets();
@@ -120,10 +120,12 @@ export default function SeerahPlayer() {
   const myMoments = moments.filter((m) => !cur || m.id === cur.id);
 
   return (
-    <View style={[st.screen, { paddingTop: insets.top + 8 }]}>
-      <ScrollView contentContainerStyle={{ padding: 20, gap: 16, paddingBottom: insets.bottom + 30 }} keyboardShouldPersistTaps="handled">
+    <View style={[st.screen, { paddingTop: insets.top + 4 }]}>
+      {/* ওপরের বার: তীরে চাপলে বা ধরে নিচে টানলে প্লেয়ার মসৃণভাবে নেমে যায় */}
+      <View {...sheet.drag} style={st.topBar}>
+        <View style={st.grab} />
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-          <Pressable onPress={nav.back} accessibilityRole="button" accessibilityLabel={t('প্লেলিস্টে ফিরুন', 'Back to playlist')} style={st.topBtn}>
+          <Pressable onPress={sheet.close} accessibilityRole="button" accessibilityLabel={t('প্লেলিস্টে ফিরুন', 'Back to playlist')} style={st.topBtn} hitSlop={6}>
             <Icon name="down" size={24} color={C.white} width={2} />
           </Pressable>
           <View style={{ flex: 1, alignItems: 'center' }}>
@@ -132,6 +134,8 @@ export default function SeerahPlayer() {
           </View>
           <View style={{ width: 46 }} />
         </View>
+      </View>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, gap: 16, paddingBottom: insets.bottom + 30 }} keyboardShouldPersistTaps="handled">
 
         <Animated.View style={{ alignSelf: 'center', transform: [{ scale: breathe.interpolate({ inputRange: [0, 1], outputRange: [1, 1.03] }) }] }}>
           <PentaMark size={250} radius={36}><Icon name="headphones" size={64} color={C.white} width={1.5} /></PentaMark>
@@ -140,7 +144,7 @@ export default function SeerahPlayer() {
         {!cur ? (
           <View style={{ alignItems: 'center', gap: 10 }}>
             <Text style={st.title}>{t('কোনো পর্ব বাজছে না', 'Nothing is playing')}</Text>
-            <Pressable onPress={nav.back} accessibilityRole="button" style={st.pill}>
+            <Pressable onPress={sheet.close} accessibilityRole="button" style={st.pill}>
               <Text style={st.pillText}>{t('প্লেলিস্ট খুলুন', 'Open playlist')}</Text>
             </Pressable>
           </View>
@@ -282,6 +286,8 @@ export default function SeerahPlayer() {
 
 const st = StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.navy },
+  topBar: { paddingHorizontal: 20, paddingBottom: 6, gap: 6 },
+  grab: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.28)' },
   topBtn: { width: 46, height: 46, borderRadius: 16, backgroundColor: C.navy2, borderWidth: 1, borderColor: '#2C5D7A', alignItems: 'center', justifyContent: 'center' },
   topBtnRound: { width: 46, height: 46, borderRadius: 23, backgroundColor: C.navy2, alignItems: 'center', justifyContent: 'center' },
   small: { fontFamily: F.b4, fontSize: 12.5, color: C.onNavy, lineHeight: 18 },

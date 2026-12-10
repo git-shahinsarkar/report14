@@ -6,7 +6,8 @@ import { Btn, Card, useToast } from '../../ui';
 import { C, F } from '../../theme';
 import { Board, board, Campaign, campaigns, errText, HeroOffline, joinCampaign } from '../../hero/api';
 import type { HeroData } from './Hero';
-import { Bar, H, hs, MiniRing, Orb, Segment } from './parts';
+import { keep } from '../../palette';
+import { Bar, GradBox, H, hs, MiniRing, Orb, Segment, sk, SKY, SkyCard } from './parts';
 
 type Scope = Board['scope'];
 type Period = Board['period'];
@@ -92,7 +93,7 @@ function TeamCard({ b }: { b: Board }) {
   return (
     <Card style={pct >= 0.7 ? st.glowGreen : undefined}>
       <View style={hs.row}>
-        <MiniRing pct={pct} size={78} color={pct >= 0.7 ? C.green : H.dawn1}>
+        <MiniRing pct={pct} size={78} color={pct >= 0.7 ? C.green : H.sky}>
           <Text style={[hs.h2, { fontSize: 18 }]}>{bn(Math.round(pct * 100))}%</Text>
         </MiniRing>
         <View style={{ flex: 1, gap: 2 }}>
@@ -103,7 +104,7 @@ function TeamCard({ b }: { b: Board }) {
           </Text>
         </View>
       </View>
-      <Bar pct={pct} color={pct >= 0.7 ? C.green : H.dawn1} height={8} />
+      <Bar pct={pct} color={pct >= 0.7 ? C.green : H.sky} height={8} />
       <Text style={hs.small}>{pct >= 0.7 ? 'মাশাআল্লাহ! দল ৭০%-এর ওপরে।' : 'লক্ষ্য ৭০% — সাথীদের ভোরে জাগিয়ে দিন।'}</Text>
     </Card>
   );
@@ -114,9 +115,11 @@ function MyRank({ b }: { b: Board }) {
   const top = r && b.n ? Math.max(1, Math.ceil((r / b.n) * 100)) : null;
   return (
     <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-      <View style={st.myRank}>
-        <Text style={st.myRankText} adjustsFontSizeToFit numberOfLines={1}>{r ? '#' + bn(r) : '—'}</Text>
-      </View>
+      <GradBox size={68} radius={22}>
+        <Text style={st.myRankText} adjustsFontSizeToFit numberOfLines={1}>
+          {r ? '#' + bn(r) : '—'}
+        </Text>
+      </GradBox>
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={hs.label}>আমার অবস্থান</Text>
         <Text style={hs.h3}>{r ? (top! <= 50 ? 'শীর্ষ ' + bn(top!) + '%-এ আছেন' : bn(b.n) + ' জনের মধ্যে ' + bn(r)) : 'এখনো তালিকায় নেই'}</Text>
@@ -128,7 +131,8 @@ function MyRank({ b }: { b: Board }) {
   );
 }
 
-const MEDAL = ['#D99A0B', '#8C9BAB', '#C0743A'];
+/** প্রথম তিনজনের রং — অ্যাপের আকাশি, বরফ-রুপালি আর ইস্পাত-নীল (হলুদ/সোনালি নয়) */
+const MEDAL = [SKY.glow, keep('#D6E9F3'), keep('#7DB4D1')];
 
 function TopList({ b }: { b: Board }) {
   if (!b.top.length) {
@@ -142,37 +146,51 @@ function TopList({ b }: { b: Board }) {
   const podium = b.top.length >= 3 ? [b.top[1], b.top[0], b.top[2]] : [];
   const rest = b.top.length >= 3 ? b.top.slice(3) : b.top;
   return (
-    <Card>
+    <>
       {podium.length ? (
-        <View style={st.podium}>
-          {podium.map((p) => {
-            const h = p.r === 1 ? 118 : p.r === 2 ? 96 : 84;
-            return (
-              <View key={p.r} style={{ flex: 1, alignItems: 'center', gap: 6 }}>
-                <Icon name={p.r === 1 ? 'crown' : 'medal'} size={p.r === 1 ? 26 : 20} width={2} color={MEDAL[p.r - 1]} />
-                <Text style={[st.podName, p.me && { color: H.dawn1 }]} numberOfLines={2}>{p.a}</Text>
-                <View style={[st.podBar, { height: h, borderColor: MEDAL[p.r - 1] }]}>
-                  <Text style={[st.podRank, { color: MEDAL[p.r - 1] }]}>{bn(p.r)}</Text>
-                  <Text style={st.podPts}>{bn(p.days)} দিন</Text>
-                  <Text style={st.podPts}>{bn(p.pts)}</Text>
+        <SkyCard mosque={false} moon={[52, 30]} halo={0.6} glow={0.7}>
+          <View style={[hs.row, { justifyContent: 'center' }]}>
+            <Text style={sk.kicker}>এই তালিকার সেরা তিন হিরো</Text>
+          </View>
+          <View style={st.podium}>
+            {podium.map((p) => {
+              const h = p.r === 1 ? 124 : p.r === 2 ? 100 : 86;
+              const m = MEDAL[p.r - 1];
+              return (
+                <View key={p.r} style={{ flex: 1, alignItems: 'center', gap: 6 }} accessible accessibilityLabel={bn(p.r) + ' নম্বর: ' + p.a + ', ' + bn(p.days) + ' সফল দিন, ' + bn(p.pts) + ' পয়েন্ট'}>
+                  <View style={[st.medal, { borderColor: m }, p.r === 1 && st.medalOne]}>
+                    <Icon name={p.r === 1 ? 'crown' : 'medal'} size={p.r === 1 ? 24 : 18} width={2} color={m} />
+                  </View>
+                  <Text style={[st.podName, p.me && { color: SKY.glow }]} numberOfLines={2}>
+                    {p.a}
+                  </Text>
+                  <View style={[st.podBar, { height: h, borderTopColor: m }]}>
+                    <Text style={[st.podRank, { color: m }]}>{bn(p.r)}</Text>
+                    <Text style={st.podPts}>{bn(p.days)} দিন</Text>
+                    <Text style={[st.podPts, { color: SKY.ink, fontFamily: F.h6 }]}>{bn(p.pts)}</Text>
+                  </View>
                 </View>
-              </View>
-            );
-          })}
-        </View>
+              );
+            })}
+          </View>
+        </SkyCard>
       ) : null}
-      {rest.map((p, i) => (
-        <View key={p.r} style={[st.row, p.me && st.rowMe, i === rest.length - 1 && { borderBottomWidth: 0 }]}>
-          <Text style={st.rank}>{bn(p.r)}</Text>
-          <Text style={[hs.h3, { flex: 1 }, p.me && { color: H.dawn1 }]} numberOfLines={1}>
-            {p.a}
-            {p.me ? ' (আমি)' : ''}
-          </Text>
-          <Text style={hs.small}>{bn(p.days)} দিন</Text>
-          <Text style={[hs.h3, { minWidth: 54, textAlign: 'right' }]}>{bn(p.pts)}</Text>
-        </View>
-      ))}
-    </Card>
+      {rest.length ? (
+        <Card style={{ gap: 0 }}>
+          {rest.map((p, i) => (
+            <View key={p.r} style={[st.row, p.me && st.rowMe, i === rest.length - 1 && { borderBottomWidth: 0 }]}>
+              <Text style={st.rank}>{bn(p.r)}</Text>
+              <Text style={[hs.h3, { flex: 1 }, p.me && { color: H.ink }]} numberOfLines={1}>
+                {p.a}
+                {p.me ? ' (আমি)' : ''}
+              </Text>
+              <Text style={hs.small}>{bn(p.days)} দিন</Text>
+              <Text style={[hs.h3, { minWidth: 54, textAlign: 'right' }]}>{bn(p.pts)}</Text>
+            </View>
+          ))}
+        </Card>
+      ) : null}
+    </>
   );
 }
 
@@ -235,7 +253,7 @@ export function CampaignTab({ H: hero }: { H: HeroData }) {
           <Card key={c.id} style={c.won ? st.glow : undefined}>
             {c.image ? <Image source={{ uri: c.image }} style={st.cover} resizeMode="cover" accessibilityIgnoresInvertColors /> : null}
             <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-              <Text style={[st.badge, status === 'live' ? { backgroundColor: C.green } : status === 'soon' ? { backgroundColor: C.amberLine } : null]}>
+              <Text style={[st.badge, status === 'live' ? { backgroundColor: C.green } : status === 'soon' ? { backgroundColor: C.blue } : null]}>
                 {status === 'live' ? 'চলছে' : status === 'soon' ? 'শীঘ্রই' : 'শেষ'}
               </Text>
               <Text style={hs.small}>
@@ -255,11 +273,11 @@ export function CampaignTab({ H: hero }: { H: HeroData }) {
               <View style={{ gap: 6 }}>
                 <View style={[hs.row, { justifyContent: 'space-between' }]}>
                   <Text style={hs.h3}>আমার অগ্রগতি</Text>
-                  <Text style={[hs.h3, { color: pct >= 1 ? C.green : H.dawn1 }]}>
+                  <Text style={[hs.h3, { color: pct >= 1 ? C.green : H.sky }]}>
                     {bn(c.progress)}/{bn(c.target)}
                   </Text>
                 </View>
-                <Bar pct={pct} color={pct >= 1 ? C.green : H.dawn1} height={8} />
+                <Bar pct={pct} color={pct >= 1 ? C.green : H.sky} height={8} />
                 {pct >= 1 ? <Text style={[hs.small, { color: C.green }]}>লক্ষ্য পূরণ — পুরস্কারের লটারিতে আছেন।</Text> : null}
               </View>
             ) : status !== 'over' ? (
@@ -267,7 +285,7 @@ export function CampaignTab({ H: hero }: { H: HeroData }) {
             ) : null}
             {c.won ? (
               <View style={st.won}>
-                <Icon name="crown" size={20} width={2} color={H.gold} />
+                <Icon name="crown" size={20} width={2} color={H.ink} />
                 <Text style={[hs.h3, { color: C.navy, flex: 1 }]}>অভিনন্দন! আপনি বিজয়ী — যোগাযোগ করা হবে।</Text>
               </View>
             ) : null}
@@ -293,20 +311,21 @@ export function CampaignTab({ H: hero }: { H: HeroData }) {
 }
 
 const st = StyleSheet.create({
-  glow: { borderColor: H.goldLine, borderWidth: 1.5 },
+  glow: { borderColor: H.line, borderWidth: 1.5 },
   glowGreen: { borderColor: C.greenLine, borderWidth: 1.5 },
-  myRank: { width: 68, height: 68, borderRadius: 22, backgroundColor: H.goldSoft, borderWidth: 1, borderColor: H.goldLine, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
-  myRankText: { fontFamily: F.h7, fontSize: 24, color: H.gold },
-  podium: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingBottom: 6 },
-  podName: { fontFamily: F.b6, fontSize: 13, color: C.navy, textAlign: 'center', lineHeight: 18, minHeight: 36 },
-  podBar: { width: '100%', borderTopLeftRadius: 16, borderTopRightRadius: 16, borderWidth: 1.5, borderBottomWidth: 0, backgroundColor: C.ground, alignItems: 'center', paddingTop: 8, gap: 2 },
-  podRank: { fontFamily: F.h7, fontSize: 26, lineHeight: 32 },
-  podPts: { fontFamily: F.b4, fontSize: 11.5, color: C.muted },
+  myRankText: { fontFamily: F.h7, fontSize: 24, color: C.white, paddingHorizontal: 4 },
+  podium: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, marginBottom: -18 },
+  medal: { width: 38, height: 38, borderRadius: 19, borderWidth: 1.5, backgroundColor: 'rgba(255,255,255,0.08)', alignItems: 'center', justifyContent: 'center' },
+  medalOne: { width: 46, height: 46, borderRadius: 23, backgroundColor: 'rgba(95,211,247,0.16)' },
+  podName: { fontFamily: F.b6, fontSize: 13, color: SKY.ink, textAlign: 'center', lineHeight: 18, minHeight: 36 },
+  podBar: { width: '100%', borderTopLeftRadius: 16, borderTopRightRadius: 16, borderTopWidth: 3, backgroundColor: 'rgba(255,255,255,0.09)', alignItems: 'center', paddingTop: 8, gap: 2 },
+  podRank: { fontFamily: F.h7, fontSize: 28, lineHeight: 34 },
+  podPts: { fontFamily: F.b4, fontSize: 11.5, color: SKY.sub },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: C.lineSoft, paddingHorizontal: 4 },
-  rowMe: { backgroundColor: H.goldSoft, borderRadius: 12 },
+  rowMe: { backgroundColor: H.soft, borderRadius: 12 },
   rank: { fontFamily: F.h6, fontSize: 15, color: C.faint, width: 26, textAlign: 'center' },
   cover: { width: '100%', height: 140, borderRadius: 16, backgroundColor: C.ground },
   badge: { fontFamily: F.h6, fontSize: 12, color: C.white, backgroundColor: C.faint, paddingHorizontal: 9, paddingVertical: 2, borderRadius: 9, overflow: 'hidden' },
   target: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: C.ground, borderRadius: 12, padding: 10, borderWidth: 1, borderColor: C.lineSoft },
-  won: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: H.goldSoft, borderRadius: 14, padding: 12, borderWidth: 1, borderColor: H.goldLine },
+  won: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: H.soft, borderRadius: 14, padding: 12, borderWidth: 1, borderColor: H.line },
 });

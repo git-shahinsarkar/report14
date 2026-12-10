@@ -6,7 +6,7 @@ import { useNav } from '../../nav';
 import { C, F } from '../../theme';
 import { Card, Header, s } from '../../ui';
 import { LEVELS, PTS } from '../../hero/engine';
-import { H, HeroIcon, HeroIconName, hs, Tint } from './parts';
+import { H, HeroIcon, HeroIconName, hs, sk, SKY, SkyCard, SkyPill } from './parts';
 
 type Line = { icon: IconName; title: string; rule: string; pts: string };
 
@@ -33,20 +33,21 @@ export default function HeroRules() {
     <View style={{ flex: 1 }}>
       <Header title="পয়েন্ট ও নিয়ম" subtitle="রিজালুল ফজর • ফজরের হিরো" onBack={nav.back} />
       <ScrollView contentContainerStyle={[s.body, { paddingBottom: 40 }]}>
-        <Card style={{ gap: 10 }}>
-          <View style={hs.row}>
+        <SkyCard moon={[346, 34]} halo={0.75} glow={0.55}>
+          <View style={[hs.row, { paddingRight: 56 }]}>
             <View style={st.badge}>
-              <HeroIcon name="sunrise" size={30} color={H.gold} soft="#FFD58A" />
+              <HeroIcon name="sunrise" size={30} color={SKY.ink} soft={SKY.glow} />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={hs.h2}>এক নজরে</Text>
-              <Text style={hs.p}>প্রতিদিন ফজরে জাগুন, রিপোর্ট লিখুন, কুরআন-হাদীস পড়ুন — প্রতিটি কাজে পয়েন্ট। টানা সফল দিনে ধারা বাড়ে, ধারা বাড়লে বোনাস।</Text>
+              <Text style={sk.kicker}>রিজালুল ফজর</Text>
+              <Text style={sk.title}>এক নজরে</Text>
             </View>
           </View>
-          <Tint tone="gold">
-            <Text style={[hs.small, { color: C.navy2 }]}>নিয়ত শুধু আল্লাহর সন্তুষ্টি। পয়েন্ট কেবল ভালো অভ্যাস ধরে রাখার সহায়ক — কারও সাথে প্রতিযোগিতা নয়।</Text>
-          </Tint>
-        </Card>
+          <Text style={sk.body}>প্রতিদিন ফজরে জাগুন, রিপোর্ট লিখুন, কুরআন-হাদীস পড়ুন — প্রতিটি কাজে পয়েন্ট। টানা সফল দিনে ধারা বাড়ে, ধারা বাড়লে বোনাস।</Text>
+          <SkyPill style={{ padding: 12, marginBottom: 8 }}>
+            <Text style={[sk.body, { color: SKY.ink }]}>নিয়ত শুধু আল্লাহর সন্তুষ্টি। পয়েন্ট কেবল ভালো অভ্যাস ধরে রাখার সহায়ক — কারও সাথে প্রতিযোগিতা নয়।</Text>
+          </SkyPill>
+        </SkyCard>
 
         <Section hero="today" title="সফল দিন" sub="এই তিনটি হলে দিনটি সফল — ধারা ও লিডারবোর্ড এর ওপরই চলে">
           <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -107,7 +108,7 @@ export default function HeroRules() {
         <Section hero="progress" title="স্তর" sub="মোট পয়েন্ট অনুযায়ী">
           {LEVELS.map((l, i) => (
             <View key={l.name} style={[st.level, i === LEVELS.length - 1 && { borderBottomWidth: 0 }]}>
-              <View style={[st.levelNum, i === LEVELS.length - 1 && { backgroundColor: H.goldSoft }]}>
+              <View style={[st.levelNum, i === LEVELS.length - 1 && { backgroundColor: H.soft }]}>
                 <Text style={st.levelNumText}>{bn(i + 1)}</Text>
               </View>
               <View style={{ flex: 1 }}>
@@ -154,7 +155,7 @@ function Section({ title, sub, hero, icon, children }: { title: string; sub?: st
 function LineRow({ l, last }: { l: Line; last?: boolean }) {
   return (
     <View style={[st.line, last && { borderBottomWidth: 0 }]} accessible accessibilityLabel={l.title + ', ' + l.rule + ', ' + l.pts}>
-      <Icon name={l.icon} size={18} width={2} color={H.gold} />
+      <Icon name={l.icon} size={18} width={2} color={H.ink} />
       <View style={{ flex: 1 }}>
         <Text style={st.lineTitle}>{l.title}</Text>
         <Text style={hs.small}>{l.rule}</Text>
@@ -197,19 +198,19 @@ function Bullet({ text }: { text: string }) {
 }
 
 const st = StyleSheet.create({
-  badge: { width: 54, height: 54, borderRadius: 18, backgroundColor: H.goldSoft, alignItems: 'center', justifyContent: 'center' },
+  badge: { width: 54, height: 54, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.1)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center' },
   secIcon: { width: 38, height: 38, borderRadius: 12, backgroundColor: C.sky100, alignItems: 'center', justifyContent: 'center' },
   line: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: C.lineSoft },
   lineTitle: { fontFamily: F.b6, fontSize: 14.5, color: C.navy, lineHeight: 20 },
-  pts: { fontFamily: F.h6, fontSize: 13, color: H.gold, backgroundColor: H.goldSoft, borderColor: H.goldLine, borderWidth: 1, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2, overflow: 'hidden', textAlign: 'center' },
+  pts: { fontFamily: F.h6, fontSize: 13, color: H.ink, backgroundColor: H.soft, borderColor: H.line, borderWidth: 1, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2, overflow: 'hidden', textAlign: 'center' },
   p3: { flex: 1, alignItems: 'center', gap: 4, padding: 10, borderRadius: 14, backgroundColor: H.greenSoft, borderWidth: 1, borderColor: C.greenLine },
   p3Dot: { width: 30, height: 30, borderRadius: 15, backgroundColor: C.white, alignItems: 'center', justifyContent: 'center' },
   stepNum: { width: 26, height: 26, borderRadius: 13, backgroundColor: C.blue, alignItems: 'center', justifyContent: 'center', marginTop: 1 },
   stepNumText: { fontFamily: F.h6, fontSize: 13, color: C.white },
-  bullet: { width: 6, height: 6, borderRadius: 3, backgroundColor: H.dawn1, marginTop: 8 },
+  bullet: { width: 6, height: 6, borderRadius: 3, backgroundColor: H.sky, marginTop: 8 },
   dots: { flexDirection: 'row', gap: 6, paddingVertical: 2 },
   dot: { flex: 1, height: 16, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
-  dotOk: { backgroundColor: H.dawn1 },
+  dotOk: { backgroundColor: H.sky },
   dotFreeze: { backgroundColor: '#7CC7EA' },
   level: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: C.lineSoft },
   levelNum: { width: 30, height: 30, borderRadius: 10, backgroundColor: C.sky100, alignItems: 'center', justifyContent: 'center' },
