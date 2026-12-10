@@ -4,7 +4,8 @@ import { useDoc, useStore } from './store';
 
 /**
  * অ্যাপের ভাষা: ডিফল্ট বাংলা, সেটিং থেকে ইংরেজি।
- * ধাপে ধাপে অনুবাদ হচ্ছে — যে পাতায় t('বাংলা', 'English') ব্যবহার হয়েছে সেটিই বদলায়।
+ * ইংরেজি বেছে নিলেও শুধু নিচের মেনু আর সেটিংয়ের নেভিগেশনের শিরোনাম ইংরেজি হয় (useNavT);
+ * বাকি সব লেখা — হেডার, কুরআন, হাদীস, সীরাহ, রিপোর্ট — বাংলাই থাকে (useT সবসময় বাংলা)।
  */
 export type Lang = 'bn' | 'en';
 export const LANG_KEY = 'lang';
@@ -44,7 +45,15 @@ export function makeT(l: Lang): T {
   return t;
 }
 
+const BN_T = makeT('bn');
+
+/** পাতার সাধারণ লেখা: ভাষা যা-ই হোক, বাংলা */
 export function useT(): T {
+  return BN_T;
+}
+
+/** শুধু মেনুর নাম ও সেটিংয়ের নেভিগেশনের শিরোনাম: বেছে নেওয়া ভাষায় */
+export function useNavT(): T {
   const l = useLang();
   return useMemo(() => makeT(l), [l]);
 }

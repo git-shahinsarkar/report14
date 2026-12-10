@@ -159,8 +159,10 @@ AppState.addEventListener('change', (s) => {
 
 export function updateHero(fn: (h: HeroLog) => HeroLog | void, opts: { now?: boolean; quiet?: boolean } = {}) {
   if (!state) return;
-  const next = fn({ ...state, r: { ...state.r }, fj: { ...state.fj }, fv: { ...state.fv }, gh: { ...state.gh }, c40done: [...state.c40done] });
-  state = next ?? state;
+  // খসড়া কপিতে বদল করে সেটিকেই নতুন অবস্থা ধরা (আগে ফেরত না দিলে বদল হারিয়ে যেত — অভ্যাসের সেটিং, চেক-ইন কাজ করত না)
+  const draft: HeroLog = { ...state, r: { ...state.r }, fj: { ...state.fj }, fv: { ...state.fv }, gh: { ...state.gh }, c40done: [...state.c40done] };
+  const next = fn(draft);
+  state = next ?? draft;
   persist(opts.now);
   if (!opts.quiet) emit();
 }

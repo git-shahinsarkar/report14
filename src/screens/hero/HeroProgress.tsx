@@ -2,78 +2,87 @@ import React, { useEffect, useState } from 'react';
 import { Pressable, Share, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { addDays, bn, longDate, parseDate, WEEK_SHORT, weekCol } from '../../bn';
 import { Icon, IconName } from '../../icons';
-import { timeText, waqtRange } from '../../namaz';
+import { timeText } from '../../namaz';
 import { useNav } from '../../nav';
-import { useToast } from '../../ui';
+import { C, F } from '../../theme';
+import { TimeWheel } from '../../timewheel';
+import { Btn, Card, Dialog, Group, Row, s, useToast } from '../../ui';
 import { claimRef, errText, setAlias, whyText } from '../../hero/api';
 import { LEVELS, PTS } from '../../hero/engine';
 import { syncHeroNotifications } from '../../hero/notify';
 import { HeroLog, heroNow, updateHero } from '../../hero/store';
 import type { HeroData } from './Hero';
-import { Bar, Chip, D, GhostBtn, Glass, GoldBtn, hs, MiniRing, Orb } from './parts';
+import { Chip, H, HeroIcon, hs, MiniRing, Orb, Tint } from './parts';
 
-export function ProgressTab({ H }: { H: HeroData }) {
+export function ProgressTab({ H: d }: { H: HeroData }) {
+  const nav = useNav();
   return (
     <>
-      <LevelCard H={H} />
-      <StreakCard H={H} />
-      <Challenge40 H={H} />
-      <WeekChart H={H} />
-      <Badges H={H} />
-      <Habits H={H} />
-      <Identity H={H} />
-      <Referral H={H} />
-      <MosqueLink H={H} />
-      <Rules />
+      <LevelCard H={d} />
+      <StreakCard H={d} />
+      <Challenge40 H={d} />
+      <WeekChart H={d} />
+      <Badges H={d} />
+      <Habits H={d} />
+      <Identity H={d} />
+      <Referral H={d} />
+      <Group>
+        {d.me?.mosque_maker ? <Row icon="mosque" title="মসজিদের ফজর QR" sub="দায়িত্বশীল হিসেবে মসজিদের জন্য QR বানান" onPress={() => nav.go({ name: 'heroMosque' })} /> : null}
+        <Row icon="info" title="পয়েন্ট ও নিয়ম" sub="সব নিয়ম এক পাতায়" onPress={() => nav.go({ name: 'heroRules' })} last />
+      </Group>
     </>
   );
 }
 
-function LevelCard({ H }: { H: HeroData }) {
-  const lv = H.extra?.level;
+function LevelCard({ H: d }: { H: HeroData }) {
+  const lv = d.extra?.level;
   if (!lv) return null;
   return (
-    <Glass>
+    <Card>
       <View style={hs.row}>
-        <MiniRing pct={lv.pct} size={64}>
-          <Icon name="crown" size={24} width={2} color={D.gold} />
+        <MiniRing pct={lv.pct} size={66} color={H.dawn1} stroke={5}>
+          <Icon name="crown" size={24} width={2} color={H.gold} />
         </MiniRing>
         <View style={{ flex: 1, gap: 2 }}>
-          <Text style={hs.label}>স্তর {bn(lv.i + 1)}/{bn(LEVELS.length)}</Text>
+          <Text style={hs.label}>
+            স্তর {bn(lv.i + 1)}/{bn(LEVELS.length)}
+          </Text>
           <Text style={hs.h1}>{lv.name}</Text>
-          <Text style={hs.small}>{lv.sub} · মোট {bn(H.extra?.total ?? 0)} পয়েন্ট</Text>
+          <Text style={hs.small}>
+            {lv.sub} · মোট {bn(d.extra?.total ?? 0)} পয়েন্ট
+          </Text>
         </View>
       </View>
       <View style={{ flexDirection: 'row', gap: 6 }}>
         {LEVELS.map((l, i) => (
-          <View key={l.name} style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: i <= lv.i ? D.gold : D.line }} />
+          <View key={l.name} style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: i <= lv.i ? H.dawn1 : C.sky100 }} />
         ))}
       </View>
       <Text style={hs.small}>{lv.next ? 'আর ' + bn(lv.left) + ' পয়েন্ট পরে “' + lv.next.name + '”' : 'সর্বোচ্চ স্তরে পৌঁছেছেন — মাশাআল্লাহ!'}</Text>
-    </Glass>
+    </Card>
   );
 }
 
-function StreakCard({ H }: { H: HeroData }) {
-  const { calc, today } = H;
+function StreakCard({ H: d }: { H: HeroData }) {
+  const { calc, today } = d;
   if (!calc) return null;
   const strip = Array.from({ length: 14 }, (_, i) => addDays(today, i - 13));
   return (
-    <Glass>
+    <Card>
       <View style={hs.row}>
-        <View style={st.flame}>
-          <Icon name="fire" size={30} width={2} color={D.coral} />
-        </View>
+        <Orb icon="fire" color={C.amberLine} bg={C.amberBg} size={54} />
         <View style={{ flex: 1 }}>
           <Text style={hs.label}>ধারা</Text>
           <Text style={hs.h1}>{bn(calc.streak)} দিন</Text>
-          <Text style={hs.small}>সেরা ধারা {bn(calc.best)} দিন · মোট সফল দিন {bn(calc.okDays)}</Text>
+          <Text style={hs.small}>
+            সেরা {bn(calc.best)} দিন · মোট সফল দিন {bn(calc.okDays)}
+          </Text>
         </View>
         <View style={{ alignItems: 'center', gap: 4 }}>
           <View style={{ flexDirection: 'row', gap: 4 }}>
             {Array.from({ length: PTS.freezeMax }, (_, i) => (
               <View key={i} style={[st.freeze, i < calc.freezes && st.freezeOn]}>
-                <Icon name="snow" size={15} width={2} color={i < calc.freezes ? D.night : D.mute} />
+                <Icon name="snow" size={15} width={2} color={i < calc.freezes ? C.white : C.faint} />
               </View>
             ))}
           </View>
@@ -81,48 +90,47 @@ function StreakCard({ H }: { H: HeroData }) {
         </View>
       </View>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-        {strip.map((d) => {
-          const c = calc.by[d];
-          const isToday = d === today;
-          const look = c?.ok ? st.dOk : c?.frozen ? st.dFrozen : st.dNone;
+        {strip.map((x) => {
+          const c = calc.by[x];
+          const isToday = x === today;
           return (
-            <View key={d} style={{ alignItems: 'center', gap: 3 }}>
-              <View style={[st.dot, look, isToday && st.dToday]}>{c?.frozen ? <Icon name="snow" size={10} width={2.4} color={D.night} /> : null}</View>
-              <Text style={st.dLabel}>{bn(parseDate(d).getDate())}</Text>
+            <View key={x} style={{ alignItems: 'center', gap: 3 }}>
+              <View style={[st.dot, c?.ok ? st.dOk : c?.frozen ? st.dFrozen : st.dNone, isToday && st.dToday]}>
+                {c?.frozen ? <Icon name="snow" size={10} width={2.4} color={C.white} /> : null}
+              </View>
+              <Text style={st.dLabel}>{bn(parseDate(x).getDate())}</Text>
             </View>
           );
         })}
       </View>
       <Text style={hs.small}>
-        {calc.freezes >= PTS.freezeMax
-          ? 'দুটি ফ্রিজই জমা — একদিন ছুটে গেলেও ধারা ভাঙবে না।'
-          : 'আরও ' + bn(calc.toFreeze) + 'টি সফল দিনে একটি ফ্রিজ পাবেন (একদিন ছুটে গেলে ধারা বাঁচায়)।'}
+        {calc.freezes >= PTS.freezeMax ? 'দুটি ফ্রিজই জমা — একদিন ছুটে গেলেও ধারা ভাঙবে না।' : 'আরও ' + bn(calc.toFreeze) + 'টি সফল দিনে একটি ফ্রিজ (একদিন ছুটে গেলে ধারা বাঁচায়)।'}
       </Text>
       {calc.comeback ? (
-        <View style={st.comeback}>
-          <Icon name="refresh" size={18} width={2.2} color={D.gold} />
-          <Text style={[hs.small, { flex: 1, color: D.sub }]}>
-            ফিরে আসুন! টানা {bn(PTS.comebackDays)}টি সফল দিনে আগের {bn(calc.comeback.lost)} দিনের ধারার অর্ধেক ({bn(Math.floor(calc.comeback.lost / 2))} দিন) ফেরত পাবেন — বাকি {bn(calc.comeback.left)} দিন।
+        <Tint tone="gold" style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
+          <Icon name="refresh" size={17} width={2.2} color={H.gold} />
+          <Text style={[hs.small, { flex: 1, color: C.navy2 }]}>
+            ফিরে আসুন! টানা {bn(PTS.comebackDays)}টি সফল দিনে আগের {bn(calc.comeback.lost)} দিনের ধারার অর্ধেক ({bn(Math.floor(calc.comeback.lost / 2))} দিন) ফেরত — বাকি {bn(calc.comeback.left)} দিন।
           </Text>
-        </View>
+        </Tint>
       ) : null}
-    </Glass>
+    </Card>
   );
 }
 
-function Challenge40({ H }: { H: HeroData }) {
-  const { calc, log, today } = H;
+function Challenge40({ H: d }: { H: HeroData }) {
+  const { calc, log, today } = d;
   const c = calc?.c40;
   // ৪০ দিন পূর্ণ হলে একবার তালিকায় তোলা
   useEffect(() => {
-    if (c?.done && log && !log.c40done.includes(c.done)) updateHero((h) => void h.c40done.push(c.done));
+    if (c?.done && log && !log.c40done.includes(c.done)) updateHero((h) => void h.c40done.push(c.done), { now: true });
   }, [c?.done, log]);
   if (!log) return null;
-  const startNow = () => updateHero((h) => void (h.c40 = today));
+  const startNow = () => updateHero((h) => void (h.c40 = today), { now: true });
   return (
-    <Glass glow={!!c?.done}>
+    <Card style={c?.done ? st.glow : undefined}>
       <View style={hs.row}>
-        <Orb icon="crescent" size={46} />
+        <Orb icon="crescent" color={H.gold} bg={H.goldSoft} size={46} />
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={hs.label}>৪০ দিনের ফজর চ্যালেঞ্জ</Text>
           <Text style={hs.h2}>{!c ? 'টানা ৪০ দিন ফজর' : c.done ? 'চ্যালেঞ্জ সম্পূর্ণ!' : c.failed ? 'একদিন ছুটে গেছে' : bn(c.count) + '/৪০ দিন'}</Text>
@@ -147,7 +155,7 @@ function Challenge40({ H }: { H: HeroData }) {
                 const cur = !c.done && !c.failed && i === c.count;
                 return (
                   <View key={i} style={[st.cell, on && st.cellOn, cur && st.cellCur]}>
-                    <Text style={[st.cellText, on && { color: D.night }]}>{bn(i + 1)}</Text>
+                    <Text style={[st.cellText, on && { color: C.white }]}>{bn(i + 1)}</Text>
                   </View>
                 );
               })}
@@ -155,54 +163,68 @@ function Challenge40({ H }: { H: HeroData }) {
           ))}
         </View>
       ) : null}
-      {!c || c.failed || c.done ? <GoldBtn title={c ? 'আবার নতুন করে শুরু' : 'আজ থেকে শুরু করুন'} icon="crescent" onPress={startNow} /> : null}
+      {!c || c.failed || c.done ? <Btn title={c ? 'আবার নতুন করে শুরু' : 'আজ থেকে শুরু করুন'} icon="flag" onPress={startNow} /> : null}
       {log.c40done.length ? <Text style={hs.small}>এ পর্যন্ত {bn(log.c40done.length)} বার ৪০ দিন পূর্ণ হয়েছে।</Text> : null}
-    </Glass>
+    </Card>
   );
 }
 
-function WeekChart({ H }: { H: HeroData }) {
-  const { calc, today } = H;
+function WeekChart({ H: d }: { H: HeroData }) {
+  const { calc, today } = d;
   if (!calc) return null;
   const max = Math.max(60, ...calc.week.map((w) => w.pts));
   const sum = calc.week.reduce((a, w) => a + w.pts, 0);
   return (
-    <Glass>
+    <Card>
       <View style={[hs.row, { justifyContent: 'space-between' }]}>
         <Text style={hs.h2}>শেষ ৭ দিন</Text>
-        <Text style={[hs.h3, { color: D.gold }]}>{bn(sum)} পয়েন্ট</Text>
+        <Text style={[hs.h3, { color: H.gold }]}>{bn(sum)} পয়েন্ট</Text>
       </View>
       <View style={st.chart}>
         {calc.week.map((w) => (
           <View key={w.d} style={{ flex: 1, alignItems: 'center', gap: 6 }}>
             <Text style={st.barNum}>{w.pts ? bn(w.pts) : ''}</Text>
             <View style={st.barTrack}>
-              <View style={[st.barFill, { height: `${Math.max(3, (w.pts / max) * 100)}%` }, w.ok && { backgroundColor: D.gold }, w.d === today && { backgroundColor: D.coral }]} />
+              <View style={[st.barFill, { height: `${Math.max(3, (w.pts / max) * 100)}%` }, w.ok && { backgroundColor: H.dawn1 }, w.d === today && { backgroundColor: C.blue }]} />
             </View>
-            <Text style={[st.dLabel, w.d === today && { color: D.ink }]}>{w.d === today ? 'আজ' : WEEK_SHORT[weekCol(parseDate(w.d))]}</Text>
+            <Text style={[st.dLabel, w.d === today && { color: C.navy, fontFamily: F.b6 }]}>{w.d === today ? 'আজ' : WEEK_SHORT[weekCol(parseDate(w.d))]}</Text>
           </View>
         ))}
       </View>
-      <Text style={hs.small}>সোনালি = সফল দিন</Text>
-    </Glass>
+      <View style={{ flexDirection: 'row', gap: 14 }}>
+        <Legend color={H.dawn1} text="সফল দিন" />
+        <Legend color={C.blue} text="আজ" />
+      </View>
+    </Card>
   );
 }
 
-function Badges({ H }: { H: HeroData }) {
-  const list = H.extra?.badges ?? [];
+function Legend({ color, text }: { color: string; text: string }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+      <View style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: color }} />
+      <Text style={hs.small}>{text}</Text>
+    </View>
+  );
+}
+
+function Badges({ H: d }: { H: HeroData }) {
+  const list = d.extra?.badges ?? [];
   const got = list.filter((b) => b.got).length;
   return (
-    <Glass>
+    <Card>
       <View style={[hs.row, { justifyContent: 'space-between' }]}>
         <Text style={hs.h2}>ব্যাজ</Text>
-        <Text style={hs.small}>{bn(got)}/{bn(list.length)} অর্জিত</Text>
+        <Text style={hs.small}>
+          {bn(got)}/{bn(list.length)} অর্জিত
+        </Text>
       </View>
       <View style={st.badges}>
         {list.map((b) => (
-          <View key={b.id} style={[st.badge, !b.got && { opacity: 0.62 }]} accessible accessibilityLabel={b.name + ': ' + b.sub + (b.got ? ', অর্জিত' : ', ' + bn(Math.round(b.pct * 100)) + '%')}>
-            <MiniRing pct={b.pct} size={58} color={b.got ? D.gold : D.amber}>
-              <View style={[st.badgeCore, b.got && { backgroundColor: D.gold }]}>
-                <Icon name={b.icon as IconName} size={20} width={2} color={b.got ? D.night : D.mute} />
+          <View key={b.id} style={[st.badge, !b.got && { opacity: 0.7 }]} accessible accessibilityLabel={b.name + ': ' + b.sub + (b.got ? ', অর্জিত' : ', ' + bn(Math.round(b.pct * 100)) + '%')}>
+            <MiniRing pct={b.pct} size={58} color={b.got ? H.dawn1 : C.sky}>
+              <View style={[st.badgeCore, b.got && { backgroundColor: H.goldSoft }]}>
+                <Icon name={b.icon as IconName} size={20} width={2} color={b.got ? H.gold : C.faint} />
               </View>
             </MiniRing>
             <Text style={st.badgeName} numberOfLines={2}>{b.name}</Text>
@@ -210,35 +232,44 @@ function Badges({ H }: { H: HeroData }) {
           </View>
         ))}
       </View>
-    </Glass>
+    </Card>
   );
 }
 
 const GOALS = [0, 10, 15, 20, 30, 45, 60];
-const BEDS = [21 * 60 + 30, 22 * 60, 22 * 60 + 30, 23 * 60, 23 * 60 + 30];
 
-function Habits({ H }: { H: HeroData }) {
-  const { log, namaz, today } = H;
+/** অভ্যাসের সেটিং: কুরআনের লক্ষ্য, ঘুমের আগে মনে করানো, ফজর অ্যালার্মের লিংক */
+function Habits({ H: d }: { H: HeroData }) {
+  const nav = useNav();
+  const toast = useToast();
+  const { log, namaz, today } = d;
+  const [timeOpen, setTimeOpen] = useState(false);
+  const [bedDraft, setBedDraft] = useState(22 * 60 + 30);
   if (!log) return null;
-  const fajrAt = waqtRange(namaz ?? {}, 0)[0];
   const change = (fn: (h: HeroLog) => void, notify = false) => {
     updateHero((h) => void fn(h), { now: true });
     const cur = heroNow();
-    if (notify && cur) syncHeroNotifications(cur, namaz, { ask: true }).catch(() => {});
+    if (notify && cur)
+      syncHeroNotifications(cur, namaz, { ask: true })
+        .then((ok) => {
+          if (!ok && cur.bedOn) toast('নোটিফিকেশনের অনুমতি দিলে মনে করানো আসবে');
+        })
+        .catch(() => {});
   };
   return (
-    <Glass>
+    <Card>
       <Text style={hs.h2}>অভ্যাসের সেটিং</Text>
       <View style={{ gap: 8 }}>
         <View style={hs.row}>
-          <Icon name="target" size={18} width={2} color={D.gold} />
-          <Text style={[hs.h3, { flex: 1 }]}>কুরআন পড়ার দৈনিক লক্ষ্য</Text>
+          <Icon name="target" size={18} width={2} color={C.blue} />
+          <Text style={[st.setTitle, { flex: 1 }]}>কুরআন পড়ার দৈনিক লক্ষ্য</Text>
+          <Text style={hs.label}>{log.goal ? bn(log.goal) + ' মিনিট' : 'বন্ধ'}</Text>
         </View>
         <View style={st.chips}>
           {GOALS.map((g) => (
             <Chip
               key={g}
-              label={g ? bn(g) + ' মিনিট' : 'বন্ধ'}
+              label={g ? bn(g) + ' মি.' : 'বন্ধ'}
               on={log.goal === g}
               onPress={() =>
                 change((h) => {
@@ -249,52 +280,57 @@ function Habits({ H }: { H: HeroData }) {
             />
           ))}
         </View>
-        <Text style={hs.small}>লক্ষ্য পূরণ হলে +{bn(PTS.goal)}। বদলালে আজ থেকে নতুন লক্ষ্য।</Text>
+        <Text style={hs.small}>লক্ষ্য পূরণ হলে দিনে +{bn(PTS.goal)}। বদলালে আজ থেকে নতুন লক্ষ্য গোনা হয়।</Text>
       </View>
-      <View style={st.sep} />
+      <View style={hs.sep} />
       <View style={hs.row}>
-        <Icon name="bed" size={18} width={2} color={D.gold} />
+        <Icon name="bed" size={18} width={2} color={C.blue} />
         <View style={{ flex: 1 }}>
-          <Text style={hs.h3}>ঘুমের আগে মনে করানো</Text>
-          <Text style={hs.small}>তাড়াতাড়ি ঘুমালে ফজরে ওঠা সহজ</Text>
+          <Text style={st.setTitle}>ঘুমের আগে মনে করানো</Text>
+          <Text style={hs.small}>{log.bedOn ? 'প্রতিদিন ' + timeText(log.bedAt) + '-এ' : 'তাড়াতাড়ি ঘুমালে ফজরে ওঠা সহজ'}</Text>
         </View>
-        <Switch
-          value={log.bedOn}
-          onValueChange={(v) => change((h) => void (h.bedOn = v), true)}
-          trackColor={{ true: D.gold, false: 'rgba(255,255,255,0.2)' }}
-          thumbColor={D.ink}
-          accessibilityLabel="ঘুমের আগে মনে করানো"
-        />
+        <Switch value={log.bedOn} onValueChange={(v) => change((h) => void (h.bedOn = v), true)} accessibilityLabel="ঘুমের আগে মনে করানো" />
       </View>
       {log.bedOn ? (
-        <View style={st.chips}>
-          {BEDS.map((b) => (
-            <Chip key={b} label={timeText(b)} on={log.bedAt === b} onPress={() => change((h) => void (h.bedAt = b), true)} />
-          ))}
-        </View>
-      ) : null}
-      <View style={st.sep} />
-      <View style={hs.row}>
-        <Icon name="alarm" size={18} width={2} color={D.gold} />
-        <View style={{ flex: 1 }}>
-          <Text style={hs.h3}>ফজরে জাগানোর নোটিফিকেশন</Text>
-          <Text style={hs.small}>{timeText(fajrAt)} — নামাজের সেটিংয়ের ফজরের সময়</Text>
-        </View>
-        <Switch
-          value={log.wakeOn}
-          onValueChange={(v) => change((h) => void (h.wakeOn = v), true)}
-          trackColor={{ true: D.gold, false: 'rgba(255,255,255,0.2)' }}
-          thumbColor={D.ink}
-          accessibilityLabel="ফজরে জাগানোর নোটিফিকেশন"
+        <Btn
+          kind="soft"
+          size="sm"
+          icon="clock"
+          title={'সময় বদলান · ' + timeText(log.bedAt)}
+          onPress={() => {
+            setBedDraft(log.bedAt);
+            setTimeOpen(true);
+          }}
         />
-      </View>
-    </Glass>
+      ) : null}
+      <View style={hs.sep} />
+      <Pressable onPress={() => nav.go({ name: 'heroAlarm' })} accessibilityRole="button" style={({ pressed }) => [hs.row, pressed && { opacity: 0.7 }]}>
+        <HeroIcon name="alarm" size={20} />
+        <View style={{ flex: 1 }}>
+          <Text style={st.setTitle}>ফজর অ্যালার্ম</Text>
+          <Text style={hs.small}>একাধিক অ্যালার্ম, নিজের রিংটোন, স্নুজ</Text>
+        </View>
+        <Icon name="right" size={18} width={2.2} color={C.muted} />
+      </Pressable>
+      <Dialog visible={timeOpen} onClose={() => setTimeOpen(false)} title="ঘুমের আগে মনে করানোর সময়">
+        <View style={{ gap: 12 }}>
+          <TimeWheel value={bedDraft} onChange={setBedDraft} />
+          <Btn
+            title="ঠিক আছে"
+            onPress={() => {
+              change((h) => void (h.bedAt = bedDraft), true);
+              setTimeOpen(false);
+            }}
+          />
+        </View>
+      </Dialog>
+    </Card>
   );
 }
 
-function Identity({ H }: { H: HeroData }) {
+function Identity({ H: d }: { H: HeroData }) {
   const toast = useToast();
-  const { me } = H;
+  const { me } = d;
   const [name, setName] = useState(me?.alias ?? '');
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -313,33 +349,32 @@ function Identity({ H }: { H: HeroData }) {
     }
   };
   return (
-    <Glass>
+    <Card>
       <Text style={hs.h2}>লিডারবোর্ডে আমার পরিচয়</Text>
       <Text style={hs.small}>আসল নাম বা ছবি কোথাও দেখায় না — শুধু এই ছদ্মনাম। চাইলে পুরোপুরি লুকিয়ে রাখুন।</Text>
-      <TextInput value={name} onChangeText={setName} maxLength={24} placeholder="ছদ্মনাম" placeholderTextColor={D.mute} style={hs.input} accessibilityLabel="ছদ্মনাম" />
+      <TextInput value={name} onChangeText={setName} maxLength={24} placeholder="ছদ্মনাম" placeholderTextColor={C.faint} style={st.input} accessibilityLabel="ছদ্মনাম" />
       <View style={hs.row}>
-        <Text style={[hs.h3, { flex: 1 }]}>লিডারবোর্ডে নাম দেখাবে</Text>
-        <Switch value={me.show} onValueChange={(v) => save(v)} disabled={busy} trackColor={{ true: D.gold, false: 'rgba(255,255,255,0.2)' }} thumbColor={D.ink} accessibilityLabel="লিডারবোর্ডে নাম দেখাবে" />
+        <Text style={[st.setTitle, { flex: 1 }]}>লিডারবোর্ডে নাম দেখাবে</Text>
+        <Switch value={me.show} onValueChange={(v) => save(v)} disabled={busy} accessibilityLabel="লিডারবোর্ডে নাম দেখাবে" />
       </View>
-      {!me.show ? <Text style={hs.small}>অন্যরা আপনাকে “নাম গোপন” হিসেবে দেখবেন; আপনি নিজের অবস্থান দেখতে পাবেন।</Text> : null}
-      <GhostBtn title="নাম সংরক্ষণ" icon="check" onPress={() => save()} disabled={busy || name.trim() === me.alias} />
-    </Glass>
+      {!me.show ? <Text style={hs.small}>অন্যরা আপনাকে “নাম গোপন” দেখবেন; আপনি নিজের অবস্থান দেখতে পাবেন।</Text> : null}
+      <Btn kind="outline" title="নাম সংরক্ষণ" icon="check" onPress={() => save()} disabled={busy || name.trim() === me.alias} />
+    </Card>
   );
 }
 
-function Referral({ H }: { H: HeroData }) {
+function Referral({ H: d }: { H: HeroData }) {
   const toast = useToast();
-  const { me } = H;
+  const { me } = d;
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   if (!me) return null;
-  const share = () =>
-    Share.share({ message: 'চলুন একসাথে ফজরের হিরো হই! “ব্যক্তিগত রিপোর্ট” অ্যাপের ফজরের হিরো পাতায় আমার দাওয়াত কোড দিন: ' + me.ref_code }).catch(() => {});
+  const share = () => Share.share({ message: 'চলুন একসাথে ফজরের হিরো হই! “ব্যক্তিগত রিপোর্ট” অ্যাপের ফজরের হিরো পাতায় আমার দাওয়াত কোড দিন: ' + me.ref_code }).catch(() => {});
   const claim = async () => {
     setBusy(true);
     try {
       const r = await claimRef(code);
-      toast(r.ok ? 'দাওয়াত কোড বসেছে — ' + (r.alias ?? '') + ' আপনার ৭টি সফল দিনের পর ৩০ পয়েন্ট পাবেন' : r.why === 'bad' ? 'কোডটি সঠিক নয়' : whyText(r.why));
+      toast(r.ok ? 'দাওয়াত কোড বসেছে — আপনার ৭টি সফল দিনের পর ' + (r.alias ?? 'দাওয়াতদাতা') + ' +৩০ পাবেন' : r.why === 'bad' ? 'কোডটি সঠিক নয়' : whyText(r.why));
     } catch (e) {
       toast(errText(e));
     } finally {
@@ -347,118 +382,66 @@ function Referral({ H }: { H: HeroData }) {
     }
   };
   return (
-    <Glass>
+    <Card>
       <View style={hs.row}>
-        <Orb icon="heart" size={44} />
+        <Orb icon="heart" color={C.red} bg={C.redBg} size={44} />
         <View style={{ flex: 1 }}>
           <Text style={hs.h2}>দাওয়াত দিন</Text>
-          <Text style={hs.small}>আপনার কোডে যোগ দেওয়া মানুষটি ৭টি সফল দিন পূর্ণ করলে আপনি +৩০ পাবেন। এ পর্যন্ত {bn(me.refs)} জন।</Text>
+          <Text style={hs.small}>আপনার কোডে আসা মানুষটি ৭টি সফল দিন পূর্ণ করলে আপনি +৩০। এ পর্যন্ত {bn(me.refs)} জন।</Text>
         </View>
       </View>
-      <Pressable onPress={share} accessibilityRole="button" accessibilityLabel={'দাওয়াত কোড ' + me.ref_code + ', শেয়ার করুন'} style={st.code}>
+      <Pressable onPress={share} accessibilityRole="button" accessibilityLabel={'দাওয়াত কোড ' + me.ref_code + ', শেয়ার করুন'} style={({ pressed }) => [st.code, pressed && { opacity: 0.8 }]}>
         <Text style={st.codeText}>{me.ref_code}</Text>
-        <Icon name="share" size={18} width={2.2} color={D.gold} />
+        <Icon name="share" size={18} width={2.2} color={C.blue} />
       </Pressable>
       {me.can_claim ? (
         <>
           <Text style={hs.small}>কেউ আপনাকে দাওয়াত দিয়েছেন? তাঁর কোড দিন (যোগ দেওয়ার ৭ দিনের মধ্যে, একবার):</Text>
           <View style={{ flexDirection: 'row', gap: 8 }}>
-            <TextInput value={code} onChangeText={(t) => setCode(t.toUpperCase().replace(/[^A-Z0-9]/g, ''))} maxLength={6} autoCapitalize="characters" placeholder="ABC234" placeholderTextColor={D.mute} style={[hs.input, { flex: 1 }]} accessibilityLabel="দাওয়াত কোড" />
-            <GoldBtn title="বসান" onPress={claim} disabled={code.length !== 6} loading={busy} />
+            <TextInput
+              value={code}
+              onChangeText={(t) => setCode(t.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
+              maxLength={6}
+              autoCapitalize="characters"
+              placeholder="ABC234"
+              placeholderTextColor={C.faint}
+              style={[st.input, { flex: 1 }]}
+              accessibilityLabel="দাওয়াত কোড"
+            />
+            <Btn title="বসান" onPress={claim} disabled={code.length !== 6} loading={busy} />
           </View>
         </>
       ) : null}
-    </Glass>
-  );
-}
-
-function MosqueLink({ H }: { H: HeroData }) {
-  const nav = useNav();
-  if (!H.me?.mosque_maker) return null;
-  return (
-    <Glass>
-      <View style={hs.row}>
-        <Orb icon="mosque" size={44} />
-        <View style={{ flex: 1 }}>
-          <Text style={hs.h2}>মসজিদের ফজর QR</Text>
-          <Text style={hs.small}>দায়িত্বশীল হিসেবে মসজিদের জন্য QR বানান — ছাপিয়ে মসজিদে রাখুন। ভোরে স্ক্যান করলে +১০।</Text>
-        </View>
-      </View>
-      <GhostBtn title="মসজিদের QR বানান ও দেখুন" icon="qr" onPress={() => nav.go({ name: 'heroMosque' })} />
-    </Glass>
-  );
-}
-
-function Rules() {
-  const [open, setOpen] = useState(false);
-  const lines: [string, string][] = [
-    ['সেদিনই রিপোর্ট লেখা', '+২০ (পরদিন লিখলে +১০)'],
-    ['ফজরের চেক-ইন', '+১৫'],
-    ['পাঁচ ওয়াক্ত পূর্ণ', '+১০'],
-    ['কুরআন পড়া', 'প্রতি ৫ মিনিটে +২ (দিনে ২০)'],
-    ['হাদীস পড়া', 'প্রতি ৫ মিনিটে +২ (দিনে ১০)'],
-    ['সীরাহ শোনা', 'প্রতি ১০ মিনিটে +২ (দিনে ২০), পর্ব শেষে +৫'],
-    ['কুরআনের নিজের লক্ষ্য', '+৫'],
-    ['ফজর সাথী', 'প্রথম স্ক্যানে দুজনেই +১০; পরে নতুন সাথীতে +৪'],
-    ['মসজিদের QR', '+১০ (দিনে একবার)'],
-    ['দাওয়াত', '+৩০ (নতুনজনের ৭টি সফল দিনের পর)'],
-    ['দায়িত্বশীলের সিগনেচার', 'সেই মাসের দিনগুলো ×১.২'],
-    ['ধারার বোনাস', '৭+ দিনে ×১.১০, ৩০+ দিনে ×১.২৫'],
-  ];
-  return (
-    <Glass>
-      <Pressable onPress={() => setOpen(!open)} accessibilityRole="button" accessibilityState={{ expanded: open }} style={[hs.row, { justifyContent: 'space-between' }]}>
-        <Text style={hs.h2}>পয়েন্ট ও নিয়ম</Text>
-        <Icon name={open ? 'up' : 'down'} size={18} width={2.2} color={D.sub} />
-      </Pressable>
-      {open ? (
-        <View style={{ gap: 8 }}>
-          {lines.map(([a, b]) => (
-            <View key={a} style={[hs.row, { alignItems: 'flex-start' }]}>
-              <Text style={[hs.p, { flex: 1, color: D.ink }]}>{a}</Text>
-              <Text style={[hs.p, { flex: 1.2, textAlign: 'right', color: D.gold }]}>{b}</Text>
-            </View>
-          ))}
-          <Text style={hs.small}>
-            সফল দিন = ফজর + সেদিনের রিপোর্ট (পরদিনের মধ্যে) + অন্তত ৫ মিনিট কুরআন। পড়ার সময় গোনা হয় শুধু সূরা/হাদীস পড়ার পাতায় আর “আজকের আয়াত/হাদীস” পর্দায় থাকলে; ৪৫ সেকেন্ড স্ক্রল না করলে গোনা থেমে যায়। লিডারবোর্ডে আগে সফল দিনের সংখ্যা, তারপর পয়েন্ট। সাপ্তাহিক বোর্ড প্রতি শনিবার নতুন করে শুরু।
-          </Text>
-          <Text style={hs.small}>নিয়ত শুধু আল্লাহর সন্তুষ্টি — পয়েন্ট কেবল ভালো অভ্যাসের সহায়ক।</Text>
-        </View>
-      ) : null}
-    </Glass>
+    </Card>
   );
 }
 
 const st = StyleSheet.create({
-  flame: { width: 56, height: 56, borderRadius: 20, backgroundColor: 'rgba(240,138,93,0.16)', alignItems: 'center', justifyContent: 'center' },
-  freeze: { width: 28, height: 28, borderRadius: 10, borderWidth: 1, borderColor: D.line, alignItems: 'center', justifyContent: 'center' },
-  freezeOn: { backgroundColor: keepIce(), borderColor: keepIce() },
+  glow: { borderColor: H.goldLine, borderWidth: 1.5 },
+  freeze: { width: 28, height: 28, borderRadius: 10, borderWidth: 1, borderColor: C.line, alignItems: 'center', justifyContent: 'center' },
+  freezeOn: { backgroundColor: '#5DB8E6', borderColor: '#5DB8E6' },
   dot: { width: 17, height: 17, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
-  dOk: { backgroundColor: D.gold },
-  dFrozen: { backgroundColor: keepIce() },
-  dNone: { backgroundColor: 'rgba(255,255,255,0.1)' },
-  dToday: { borderWidth: 2, borderColor: D.ink },
-  dLabel: { fontFamily: hs.small.fontFamily, fontSize: 10.5, color: D.mute },
-  comeback: { flexDirection: 'row', gap: 8, alignItems: 'flex-start', backgroundColor: D.goldSoft, borderRadius: 14, padding: 10 },
-  cell: { flex: 1, aspectRatio: 1, borderRadius: 9, backgroundColor: 'rgba(255,255,255,0.06)', alignItems: 'center', justifyContent: 'center' },
-  cellOn: { backgroundColor: D.gold },
-  cellCur: { borderWidth: 1.5, borderColor: D.gold, borderStyle: 'dashed' },
-  cellText: { fontFamily: hs.small.fontFamily, fontSize: 11, color: D.mute },
+  dOk: { backgroundColor: H.dawn1 },
+  dFrozen: { backgroundColor: '#5DB8E6' },
+  dNone: { backgroundColor: C.sky100 },
+  dToday: { borderWidth: 2, borderColor: C.navy },
+  dLabel: { fontFamily: F.b4, fontSize: 10.5, color: C.muted },
+  cell: { flex: 1, aspectRatio: 1, borderRadius: 9, backgroundColor: C.ground, borderWidth: 1, borderColor: C.lineSoft, alignItems: 'center', justifyContent: 'center' },
+  cellOn: { backgroundColor: H.dawn1, borderColor: H.dawn1 },
+  cellCur: { borderWidth: 1.5, borderColor: H.dawn1, borderStyle: 'dashed' },
+  cellText: { fontFamily: F.b4, fontSize: 11, color: C.muted },
   chart: { flexDirection: 'row', gap: 8, height: 150, alignItems: 'stretch' },
-  barNum: { fontFamily: hs.small.fontFamily, fontSize: 10.5, color: D.sub, height: 16 },
-  barTrack: { width: '70%', flex: 1, borderRadius: 8, backgroundColor: 'rgba(255,255,255,0.06)', justifyContent: 'flex-end', overflow: 'hidden' },
-  barFill: { width: '100%', borderRadius: 8, backgroundColor: 'rgba(244,201,93,0.45)' },
+  barNum: { fontFamily: F.b4, fontSize: 10.5, color: C.muted, height: 16 },
+  barTrack: { width: '70%', flex: 1, borderRadius: 8, backgroundColor: C.ground, justifyContent: 'flex-end', overflow: 'hidden' },
+  barFill: { width: '100%', borderRadius: 8, backgroundColor: '#F8D49A' },
   badges: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 14 },
   badge: { width: '33.33%', alignItems: 'center', gap: 4, paddingHorizontal: 4 },
-  badgeCore: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.07)', alignItems: 'center', justifyContent: 'center' },
-  badgeName: { fontFamily: hs.h3.fontFamily, fontSize: 12.5, color: D.ink, textAlign: 'center', lineHeight: 17 },
-  badgeSub: { fontFamily: hs.small.fontFamily, fontSize: 10.5, color: D.mute, textAlign: 'center', lineHeight: 14 },
+  badgeCore: { width: 40, height: 40, borderRadius: 20, backgroundColor: C.ground, alignItems: 'center', justifyContent: 'center' },
+  badgeName: { fontFamily: F.b6, fontSize: 12.5, color: C.navy, textAlign: 'center', lineHeight: 17 },
+  badgeSub: { fontFamily: F.b4, fontSize: 10.5, color: C.muted, textAlign: 'center', lineHeight: 14 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  sep: { height: 1, backgroundColor: D.line },
-  code: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, height: 56, borderRadius: 16, borderWidth: 1.5, borderColor: 'rgba(244,201,93,0.5)', borderStyle: 'dashed', backgroundColor: 'rgba(244,201,93,0.06)' },
-  codeText: { fontFamily: hs.h1.fontFamily, fontSize: 24, letterSpacing: 6, color: D.gold },
+  setTitle: { fontFamily: F.b6, fontSize: 14.5, color: C.navy, lineHeight: 20 },
+  input: { height: 48, borderRadius: 12, borderWidth: 1, borderColor: C.line, backgroundColor: C.white, paddingHorizontal: 14, fontFamily: F.b5, fontSize: 15.5, color: C.navy },
+  code: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, height: 56, borderRadius: 16, borderWidth: 1.5, borderColor: C.line, borderStyle: 'dashed', backgroundColor: C.sky100 },
+  codeText: { fontFamily: F.h7, fontSize: 24, letterSpacing: 6, color: C.blue },
 });
-
-function keepIce() {
-  return '#9BD8F5FE';
-}

@@ -69,7 +69,9 @@ export type Route =
   // রিজালুল ফজর • ফজরের হিরো
   | { name: 'hero'; tab?: HeroTab }
   | { name: 'heroQr' }
-  | { name: 'heroMosque' };
+  | { name: 'heroMosque' }
+  | { name: 'heroAlarm' }
+  | { name: 'heroRules' };
 
 export type HeroTab = 'today' | 'progress' | 'board' | 'campaign';
 

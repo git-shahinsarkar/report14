@@ -11,7 +11,7 @@ import { Btn, Empty, Header, HeaderBtn, s, useToast } from '../../ui';
 import { readList, useDeenPrefs } from '../../deen/prefs';
 import { EncHadith, EncItem, encList, encOne, markAdded, SavedHadith } from '../../deen/hadith';
 import { GradeBadge } from './Hadith';
-import { useReportAdd } from './parts';
+import { DeenLoader, useReportAdd } from './parts';
 import { useReadTimer } from '../../hero/timer';
 
 /** সংরক্ষণ ও রিপোর্টের সাধারণ কাজ */
@@ -111,9 +111,7 @@ export function HadithRead({ id }: { id: string }) {
           <Btn title={t('আবার চেষ্টা করুন', 'Try again')} icon="refresh" onPress={load} />
         </View>
       ) : !h ? (
-        <View style={{ padding: 40, alignItems: 'center' }}>
-          <ActivityIndicator color={C.blue} />
-        </View>
+        <DeenLoader kind="hadith" text="হাদীস খোলা হচ্ছে…" lines={4} />
       ) : (
         <ScrollView contentContainerStyle={{ padding: 14, gap: 12, paddingBottom: 120 + insets.bottom }} keyboardShouldPersistTaps="handled" onScroll={readPoke} onTouchStart={readPoke} scrollEventThrottle={300}>
           <View style={st.card}>
@@ -273,7 +271,7 @@ export function HadithTopic({ id, title }: { id: string; title: string }) {
           </Pressable>
         )}
         ListEmptyComponent={
-          loading ? <ActivityIndicator color={C.blue} style={{ marginTop: 30 }} /> : err ? <Empty icon="cloud" title={t('আনা যায়নি', 'Could not load')} sub={t('ইন্টারনেট দেখে আবার চেষ্টা করুন', 'Check your connection and retry')} action={{ title: t('আবার চেষ্টা', 'Retry'), onPress: () => load(1) }} /> : undefined
+          loading ? <DeenLoader kind="hadith" text="হাদীস আনা হচ্ছে…" /> : err ? <Empty icon="cloud" title={t('আনা যায়নি', 'Could not load')} sub={t('ইন্টারনেট দেখে আবার চেষ্টা করুন', 'Check your connection and retry')} action={{ title: t('আবার চেষ্টা', 'Retry'), onPress: () => load(1) }} /> : undefined
         }
         ListFooterComponent={items.length && page < last ? <Btn kind="outline" title={t('আরও দেখুন', 'Load more')} loading={loading} onPress={() => load(page + 1)} /> : undefined}
       />

@@ -7,6 +7,7 @@ import { addMonths, bn, dateKey, MONTHS_SHORT, monthTitle } from '../bn';
 import { Icon, IconName } from '../icons';
 import { useNav } from '../nav';
 import { gaps, Metric, MonthInfo, planHasData, Progress as P, progressOf, reportedDays } from '../progress';
+import { BRAND, PentagonBackdrop } from '../pentagon';
 import { planKey, useDoc, useMonth, useStore } from '../store';
 import { C, F } from '../theme';
 import { Btn, Card, Dialog, Header, Rise, s } from '../ui';
@@ -433,7 +434,7 @@ export default function ProgressScreen({ ym: start }: { ym?: string }) {
 
           {/* সারাংশ */}
           <View style={st.hero}>
-            <View pointerEvents="none" style={st.heroGlow} />
+            <PentagonBackdrop />
             <Ring pct={p.score} label={bn(p.score) + '%'} sub="অর্জন" size={118} light />
             <View style={{ flex: 1, gap: 6 }}>
               <Text style={st.heroTitle}>{monthTitle(ym)}</Text>
@@ -622,11 +623,11 @@ const st = StyleSheet.create({
   empty: { alignItems: 'center', gap: 10, backgroundColor: C.white, borderRadius: 22, padding: 24, borderWidth: 1, borderColor: C.lineSoft, marginTop: 8 },
   emptyIcon: { width: 68, height: 68, borderRadius: 34, backgroundColor: C.sky100, alignItems: 'center', justifyContent: 'center' },
   emptyTitle: { fontFamily: F.h7, fontSize: 18, color: C.navy, textAlign: 'center' },
-  hero: { flexDirection: 'row', alignItems: 'center', gap: 16, padding: 18, borderRadius: 24, backgroundColor: C.navy, overflow: 'hidden' },
-  heroGlow: { position: 'absolute', width: 240, height: 240, borderRadius: 120, right: -80, top: -120, backgroundColor: 'rgba(0,181,241,0.2)' },
-  heroTitle: { fontFamily: F.h7, fontSize: 20, color: C.white },
-  heroLine: { fontFamily: F.b5, fontSize: 14, color: C.onNavy },
-  heroSmall: { fontFamily: F.b4, fontSize: 12, color: C.onNavy },
+  // প্রোফাইল কার্ডের মতো: গাঢ় নীলের ওপর পঞ্চভুজের রেখা, নরম ছায়া
+  hero: { flexDirection: 'row', alignItems: 'center', gap: 16, padding: 20, borderRadius: 28, backgroundColor: BRAND.navy, overflow: 'hidden', shadowColor: '#0B2434', shadowOpacity: 0.3, shadowRadius: 20, shadowOffset: { width: 0, height: 12 }, elevation: 8 },
+  heroTitle: { fontFamily: F.h7, fontSize: 20, color: BRAND.ink },
+  heroLine: { fontFamily: F.b5, fontSize: 14, color: BRAND.sub },
+  heroSmall: { fontFamily: F.b4, fontSize: 12, color: BRAND.soft },
   pill: { alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 3, borderRadius: 10 },
   pillText: { fontFamily: F.b6, fontSize: 12, color: C.white },
   gap: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6, borderTopWidth: 1, borderTopColor: C.lineSoft },

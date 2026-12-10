@@ -48,14 +48,26 @@ export function Avatar({ id, has, name, size = 46, uri }: { id?: string; has?: b
   );
 }
 
-/** তালিকার প্রতিটি সারি একটু পরপর নিচ থেকে ভেসে ওঠে (প্রথম ১২টি; বাকিগুলো সাথে সাথে) */
+/**
+ * ট্যাবের পুরো তালিকা একসাথে আলতো ভেসে ওঠে (সারি ধরে ধরে আলাদা নয়) — তাই ট্যাব বদলালে
+ * লেখা ভেঙে ভেঙে আসে না। key হিসেবে ট্যাবের নাম দিলে প্রতিবার নতুন করে চলে।
+ */
+function TabFade({ children }: { children: React.ReactNode }) {
+  const a = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(a, { toValue: 1, duration: 260, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+  }, [a]);
+  return <Animated.View style={{ gap: 10, opacity: a, transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }] }}>{children}</Animated.View>;
+}
+
+/** খোঁজার ফল ও প্রথম খোলার তালিকা: সারিগুলো একটু পরপর নিচ থেকে ভেসে ওঠে (প্রথম ১২টি) */
 function Appear({ i, children }: { i: number; children: React.ReactNode }) {
   const a = useRef(new Animated.Value(i < 12 ? 0 : 1)).current;
   useEffect(() => {
     if (i >= 12) return;
-    Animated.timing(a, { toValue: 1, duration: 380, delay: 40 + i * 45, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+    Animated.timing(a, { toValue: 1, duration: 320, delay: 30 + i * 35, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
   }, [a, i]);
-  return <Animated.View style={{ opacity: a, transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) }] }}>{children}</Animated.View>;
+  return <Animated.View style={{ opacity: a, transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }] }}>{children}</Animated.View>;
 }
 
 /** ইউনিটের নাম/সংখ্যা ঢোকার সময় আলতো স্প্রিং */
@@ -466,10 +478,7 @@ export function UnitScreen({ id, root }: { id: string; root?: boolean }) {
     { n: counts.member, label: 'জনশক্তি', tab: 'member' },
     ...counts.below.map((b) => ({ n: b.n, label: b.label, tab: 'units' as Tab })),
   ];
-  const switchTab = (t: Tab) => {
-    LayoutAnimation.configureNext(LayoutAnimation.create(160, 'easeInEaseOut', 'opacity'));
-    setTab(t);
-  };
+  const switchTab = (t: Tab) => setTab(t);
   const toggleEdit = () => {
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     setEdit((e) => !e);
@@ -607,20 +616,19 @@ export function UnitScreen({ id, root }: { id: string; root?: boolean }) {
           <Rise>
             <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 12, gap: 10, paddingBottom: insets.bottom + 28 }}>
               {tab === 'resp' || tab === 'member' ? (
-                <>
+                <TabFade key={tab}>
                   {myInbox.filter((r) => r.kind === tab).map((r) => (
                     <PendingRow key={r.id} r={r} onPress={() => nav.go({ name: 'orgRequest', id: r.id })} />
                   ))}
                   {(tab === 'resp' ? resp : members).map((p, i, all) => (
-                    <Appear key={p.id + tab} i={i}>
-                      <PersonRow
-                        p={p}
-                        onPress={() => openPerson(p)}
-                        edit={edit}
-                        onUp={i > 0 ? () => movePerson(p.id, -1) : undefined}
-                        onDown={i < all.length - 1 ? () => movePerson(p.id, 1) : undefined}
-                      />
-                    </Appear>
+                    <PersonRow
+                      key={p.id}
+                      p={p}
+                      onPress={() => openPerson(p)}
+                      edit={edit}
+                      onUp={i > 0 ? () => movePerson(p.id, -1) : undefined}
+                      onDown={i < all.length - 1 ? () => movePerson(p.id, 1) : undefined}
+                    />
                   ))}
                   {!(tab === 'resp' ? resp : members).length && !myInbox.some((r) => r.kind === tab) ? (
                     <Empty
@@ -650,18 +658,16 @@ export function UnitScreen({ id, root }: { id: string; root?: boolean }) {
                       ))}
                     </View>
                   ) : null}
-                </>
+                </TabFade>
               ) : null}
 
               {tab === 'units' ? (
-                <>
+                <TabFade key="units">
                   {groupByType(kids).map(([label, list]) => (
                     <View key={label} style={{ gap: 8 }}>
                       <Text style={st.section}>{label} · {bn(list.length)}</Text>
-                      {list.map((u, k) => (
-                        <Appear key={u.id} i={k}>
-                          <UnitCard org={org} u={u} onPress={() => nav.go({ name: 'orgUnit', id: u.id })} />
-                        </Appear>
+                      {list.map((u) => (
+                        <UnitCard key={u.id} org={org} u={u} onPress={() => nav.go({ name: 'orgUnit', id: u.id })} />
                       ))}
                     </View>
                   ))}
@@ -675,7 +681,7 @@ export function UnitScreen({ id, root }: { id: string; root?: boolean }) {
                   ) : null}
                   {edit && unit.level !== 'sub' ? <AddButton title={kidLabel + ' যোগ করুন'} onPress={() => nav.go({ name: 'orgUnitForm', parent: unit.id })} /> : null}
                   {below > kids.length ? <Text style={[st.wrapText, { textAlign: 'center' }]}>সব মিলিয়ে এর অধীনে {bn(below)}টি ইউনিট</Text> : null}
-                </>
+                </TabFade>
               ) : null}
 
               {edit ? (

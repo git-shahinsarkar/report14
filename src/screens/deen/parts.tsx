@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import Svg, { Polygon } from 'react-native-svg';
+import Svg, { Defs, LinearGradient, Polygon, Stop } from 'react-native-svg';
 import { addDays, dateKey } from '../../bn';
 import { stop, useAudio, toggle } from '../../audio';
 import { DeenIcon, Icon, IconName } from '../../icons';
@@ -199,6 +199,88 @@ export function SlideIn({ children }: { children: React.ReactNode }) {
   }, [v]);
   return <Animated.View style={{ flex: 1, opacity: v, transform: [{ translateX: v.interpolate({ inputRange: [0, 1], outputRange: [36, 0] }) }] }}>{children}</Animated.View>;
 }
+
+const APolygon = Animated.createAnimatedComponent(Polygon);
+let loaderSeq = 0;
+
+/**
+ * কুরআন/হাদীস খোলার সময়ের লোডার: হালকা পঞ্চভুজের চারপাশে নীল-আকাশি আলোর রেখা ঘুরে চলে,
+ * মাঝে কুরআন/হাদীসের চিহ্ন আলতো শ্বাস নেয়, নিচে লেখার আভাস (ঝিকিমিকি সারি)।
+ */
+export function DeenLoader({ kind = 'quran', text, lines = 3 }: { kind?: 'quran' | 'hadith'; text?: string; lines?: number }) {
+  const size = 96;
+  const r = 40;
+  const c = size / 2;
+  const cy = c + (r * (1 - Math.cos(Math.PI / 5))) / 2;
+  const len = 10 * r * Math.sin(Math.PI / 5);
+  const id = useRef('dl' + ++loaderSeq).current;
+  const run = useRef(new Animated.Value(0)).current;
+  const pulse = useRef(new Animated.Value(0)).current;
+  const fade = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const a = Animated.loop(Animated.timing(run, { toValue: 1, duration: 1500, easing: Easing.inOut(Easing.quad), useNativeDriver: false }));
+    const b = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, { toValue: 1, duration: 750, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(pulse, { toValue: 0, duration: 750, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+      ])
+    );
+    a.start();
+    b.start();
+    // খুব দ্রুত লোড হলে ঝলক না দিয়ে একটু পরে আলতো ফুটে ওঠে
+    Animated.timing(fade, { toValue: 1, duration: 260, delay: 120, useNativeDriver: true }).start();
+    return () => {
+      a.stop();
+      b.stop();
+    };
+  }, [run, pulse, fade]);
+  return (
+    <Animated.View style={[ls.wrap, { opacity: fade }]} accessibilityRole="progressbar" accessibilityLabel={text ?? 'লোড হচ্ছে'} accessibilityLiveRegion="polite">
+      <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+        <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
+          <Defs>
+            <LinearGradient id={id} x1="0" y1="0" x2="1" y2="1">
+              <Stop offset="0" stopColor={C.sky} />
+              <Stop offset="1" stopColor={C.blue} />
+            </LinearGradient>
+          </Defs>
+          <Polygon points={pentPoints(c, cy, r)} fill={C.sky100} stroke={C.lineSoft} strokeWidth={5} strokeLinejoin="round" />
+          <APolygon
+            points={pentPoints(c, cy, r)}
+            fill="none"
+            stroke={`url(#${id})`}
+            strokeWidth={5}
+            strokeLinejoin="round"
+            strokeLinecap="round"
+            strokeDasharray={`${len * 0.3} ${len * 0.7}`}
+            strokeDashoffset={run.interpolate({ inputRange: [0, 1], outputRange: [0, -len] })}
+          />
+        </Svg>
+        <Animated.View style={{ marginTop: 6, opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.75, 1] }), transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1.06] }) }] }}>
+          <DeenIcon kind={kind} size={30} color={C.blue} gap={C.sky100} />
+        </Animated.View>
+      </View>
+      {text ? <Text style={ls.text}>{text}</Text> : null}
+      {lines > 0 ? (
+        <View style={ls.lines}>
+          {Array.from({ length: lines }, (_, i) => (
+            <Animated.View
+              key={i}
+              style={[ls.line, { width: (['92%', '78%', '62%', '85%'] as const)[i % 4], opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: i % 2 ? [0.9, 0.45] : [0.45, 0.9] }) }]}
+            />
+          ))}
+        </View>
+      ) : null}
+    </Animated.View>
+  );
+}
+
+const ls = StyleSheet.create({
+  wrap: { alignItems: 'center', gap: 14, paddingVertical: 36, paddingHorizontal: 24 },
+  text: { fontFamily: F.b5, fontSize: 14, color: C.muted, textAlign: 'center' },
+  lines: { alignSelf: 'stretch', alignItems: 'center', gap: 10, marginTop: 6 },
+  line: { height: 10, borderRadius: 5, backgroundColor: C.lineSoft },
+});
 
 /** k বদলালে ভেতরের অংশ আলতো করে ভেসে ওঠে (ট্যাব/ফিল্টার বদলের সময়) */
 export function FadeSwap({ k, children }: { k: string; children: React.ReactNode }) {

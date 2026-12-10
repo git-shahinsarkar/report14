@@ -1,252 +1,218 @@
-import React, { useEffect, useMemo, useRef } from 'react';
-import { Animated, Easing, Pressable, StyleSheet, Text, View, ViewStyle } from 'react-native';
-import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Mask, Path, Polygon, RadialGradient, Rect, Stop } from 'react-native-svg';
+import React, { useEffect, useRef, useState } from 'react';
+import { Animated, Easing, Platform, Pressable, StyleSheet, Text, View, ViewStyle } from 'react-native';
+import { BlurView } from 'expo-blur';
+import Svg, { Circle, Defs, G, LinearGradient, Path, Polygon, Rect, Stop } from 'react-native-svg';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { bn } from '../../bn';
 import { Icon, IconName } from '../../icons';
-import { keep } from '../../palette';
 import { pentPoints } from '../../pentagon';
-import { F } from '../../theme';
+import { C, F } from '../../theme';
+import { s as us, useGlass } from '../../ui';
 
 /**
- * ফজরের হিরোর নিজস্ব রূপ: রাতের আকাশ থেকে ভোরের আলো।
- * সব রং keep() দিয়ে মোড়া — ডার্ক মোডেও এই পাতার রং একই থাকে।
+ * ফজরের হিরোর অংশগুলো — অ্যাপের থিম মেনে (ক্লাসিক / লিকুইড গ্লাস / ডার্ক)।
+ * রং অ্যাপেরই (নেভি, নীল, আকাশি); ফজরের ছাপ হিসেবে শুধু একটি নরম সোনালি-ভোরের আভা।
  */
-export const D = {
-  night: keep('#070D24'),
-  deep: keep('#0E1438'),
-  indigo: keep('#1B1E57'),
-  violet: keep('#3A2470'),
-  plum: keep('#6A2A6E'),
-  rose: keep('#C9507A'),
-  coral: keep('#F08A5D'),
-  amber: keep('#F7B267'),
-  gold: keep('#F4C95D'),
-  cream: keep('#FFF4DF'),
-  ink: keep('#FFFFFF'),
-  sub: keep('#CFCBF0'),
-  mute: keep('#9A96C8'),
-  green: keep('#5EE6A8'),
-  red: keep('#FF8A8A'),
-  sil: keep('#060A1F'),
-  card: 'rgba(255,255,255,0.07)',
-  card2: 'rgba(255,255,255,0.11)',
-  line: 'rgba(255,255,255,0.13)',
-  goldSoft: 'rgba(244,201,93,0.16)',
-  greenSoft: 'rgba(94,230,168,0.14)',
+export const H = {
+  gold: '#B7790A',
+  goldSoft: '#FFF4DB',
+  goldLine: '#F5D894',
+  dawn1: '#F6A93B',
+  dawn2: '#00B5F1',
+  greenSoft: '#E8F8EF',
 };
 
-// নির্দিষ্ট বীজের এলোমেলো সংখ্যা: তারাগুলো প্রতিবার একই জায়গায়
-function rng(seed: number) {
-  let a = seed;
-  return () => {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+let ids = 0;
+const useId = (p: string) => useRef(p + ++ids).current;
 
-let skyIds = 0;
+// ---------------- প্রিমিয়াম আইকন (দুই স্তরের রং) ----------------
+export type HeroIconName = 'today' | 'progress' | 'board' | 'campaign' | 'sunrise' | 'alarm' | 'pal' | 'rules';
 
-/** মসজিদের ছায়া-রেখা (গম্বুজ, দুই মিনার, ছোট দুই গম্বুজ) — W চওড়া, ভূমি y = g */
-function mosquePath(cx: number, g: number, k = 1): string {
-  const x = (v: number) => (cx + v * k).toFixed(1);
-  const y = (v: number) => (g - v * k).toFixed(1);
-  return [
-    // মূল ভবন ও গম্বুজ
-    `M${x(-46)} ${y(0)} V${y(34)} H${x(-34)} C${x(-34)} ${y(62)} ${x(-14)} ${y(74)} ${x(0)} ${y(80)} C${x(14)} ${y(74)} ${x(34)} ${y(62)} ${x(34)} ${y(34)} H${x(46)} V${y(0)} Z`,
-    // গম্বুজের চূড়া
-    `M${x(-1.2)} ${y(80)} V${y(92)} H${x(1.2)} V${y(80)} Z`,
-    // বাঁ মিনার
-    `M${x(-66)} ${y(0)} V${y(78)} L${x(-61)} ${y(96)} L${x(-56)} ${y(78)} V${y(0)} Z M${x(-68)} ${y(62)} H${x(-54)} V${y(58)} H${x(-68)} Z`,
-    // ডান মিনার
-    `M${x(56)} ${y(0)} V${y(78)} L${x(61)} ${y(96)} L${x(66)} ${y(78)} V${y(0)} Z M${x(54)} ${y(62)} H${x(68)} V${y(58)} H${x(54)} Z`,
-    // ছোট গম্বুজ
-    `M${x(-56)} ${y(0)} V${y(22)} C${x(-56)} ${y(34)} ${x(-46)} ${y(38)} ${x(-46)} ${y(38)} V${y(0)} Z`,
-    `M${x(46)} ${y(0)} V${y(38)} C${x(46)} ${y(38)} ${x(56)} ${y(34)} ${x(56)} ${y(22)} V${y(0)} Z`,
-  ].join(' ');
-}
-
-/**
- * ভোরের আকাশ: ওপরে রাতের নীল, দিগন্তে গোলাপি-কমলা আভা, তারা, চাঁদ, দূরের পাহাড় আর মসজিদের ছায়া।
- * glow (০–১): আজ যত এগোবেন, দিগন্তের সূর্যের আলো তত ওপরে ওঠে।
- */
-export function DawnSky({ height, glow = 0, mosque = true, stars = 46, seed = 7, moonX = 338, moonY = 44 }: { height: number; glow?: number; mosque?: boolean; stars?: number; seed?: number; moonX?: number; moonY?: number }) {
-  const W = 400;
-  const H = height;
-  const pts = useMemo(() => {
-    const r = rng(seed);
-    return Array.from({ length: stars }, () => ({ x: r() * W, y: r() * H * 0.62, rad: 0.5 + r() * 1.3, o: 0.35 + r() * 0.6 }));
-  }, [H, stars, seed]);
-  const sunY = H + 34 - Math.max(0, Math.min(1, glow)) * 46;
-  const g = H - 2;
-  // প্রতিটি আকাশের নিজস্ব id (একই পাতায় একাধিক আকাশ থাকলে যেন গুলিয়ে না যায়)
-  const id = useRef('d' + ++skyIds).current;
+/** দুই রঙের আইকন: on হলে ভরা (নীল + আকাশি), না হলে রেখায় আঁকা */
+export function HeroIcon({ name, size = 24, on = true, color = C.blue, soft = '#7FD3F5' }: { name: HeroIconName; size?: number; on?: boolean; color?: string; soft?: string }) {
+  const ink = on ? color : C.muted;
+  const line = { stroke: ink, strokeWidth: 1.7, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, fill: 'none' };
+  const fillA = on ? color : 'none';
+  const fillB = on ? soft : 'none';
+  let body: React.ReactNode = null;
+  switch (name) {
+    case 'today':
+    case 'sunrise':
+      body = (
+        <G>
+          <Path d="M6.5 16.5a5.5 5.5 0 0 1 11 0Z" {...line} fill={fillB} />
+          {on ? <Path d="M8.6 16.5a3.4 3.4 0 0 1 6.8 0Z" fill={fillA} /> : null}
+          <Path d="M12 5.5v2.2M5.3 8.6l1.6 1.5M18.7 8.6l-1.6 1.5M2.8 13.6h2.1M19.1 13.6h2.1M3 19.5h18" {...line} />
+        </G>
+      );
+      break;
+    case 'progress':
+      body = (
+        <G>
+          <Rect x="3.5" y="13" width="4.2" height="7.5" rx="1.4" {...line} fill={fillB} />
+          <Rect x="9.9" y="9.5" width="4.2" height="11" rx="1.4" {...line} fill={fillB} />
+          <Rect x="16.3" y="5.5" width="4.2" height="15" rx="1.4" {...line} fill={fillA} />
+          <Path d="M3.5 9.5 8 6l3.5 2L16 3.5M13.4 3.2H16v2.6" {...line} />
+        </G>
+      );
+      break;
+    case 'board':
+      body = (
+        <G>
+          <Path d="M8.8 10.5h6.4v10H8.8z" {...line} fill={fillA} />
+          <Path d="M3 14h5.8v6.5H3zM15.2 15.5H21v5H15.2z" {...line} fill={fillB} />
+          <Path d="m12 2.8 1.15 2.33 2.57.37-1.86 1.81.44 2.56L12 8.66l-2.3 1.21.44-2.56L8.28 5.5l2.57-.37z" {...line} stroke={on ? H.gold : C.muted} fill={on ? H.dawn1 : 'none'} />
+        </G>
+      );
+      break;
+    case 'campaign':
+      body = (
+        <G>
+          <Path d="M7 3.8h10v5.2a5 5 0 0 1-10 0z" {...line} fill={fillA} />
+          <Path d="M7 5.5H4.6a.6.6 0 0 0-.6.7 4 4 0 0 0 3.4 3.6M17 5.5h2.4a.6.6 0 0 1 .6.7 4 4 0 0 1-3.4 3.6M12 14v3.2" {...line} />
+          <Path d="M8.5 20.5h7l-.8-3.3H9.3z" {...line} fill={fillB} />
+          {on ? <Path d="M10.2 7.6 12 6.4l1.8 1.2" stroke={soft} strokeWidth={1.4} strokeLinecap="round" fill="none" /> : null}
+        </G>
+      );
+      break;
+    case 'alarm':
+      body = (
+        <G>
+          <Circle cx="12" cy="13" r="7.2" {...line} fill={fillB} />
+          <Path d="M12 9.2V13l2.6 1.7M4.2 5.6 6.8 3.5M19.8 5.6l-2.6-2.1M7 19.6l-1.3 1.6M17 19.6l1.3 1.6" {...line} />
+        </G>
+      );
+      break;
+    case 'pal':
+      body = (
+        <G>
+          <Circle cx="8.5" cy="8" r="3.2" {...line} fill={fillA} />
+          <Circle cx="16.3" cy="9.2" r="2.6" {...line} fill={fillB} />
+          <Path d="M3 19.5c.6-3.4 2.9-5.4 5.5-5.4s4.9 2 5.5 5.4z" {...line} fill={fillA} />
+          <Path d="M14.6 14.4c2.6-.4 5.6.9 6.4 4.7h-5" {...line} />
+        </G>
+      );
+      break;
+    case 'rules':
+      body = (
+        <G>
+          <Path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H18v15.5H6.5A1.5 1.5 0 0 0 5 20z" {...line} fill={fillB} />
+          <Path d="M5 20a1.5 1.5 0 0 0 1.5 1.5H18v-3M9 7.5h5.5M9 11h5.5" {...line} />
+        </G>
+      );
+      break;
+  }
   return (
-    <Svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMax slice" style={StyleSheet.absoluteFill}>
-      <Defs>
-        <LinearGradient id={id + 'sky'} x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor={D.night} />
-          <Stop offset="0.42" stopColor={D.indigo} />
-          <Stop offset="0.7" stopColor={D.violet} />
-          <Stop offset="0.86" stopColor={D.plum} />
-          <Stop offset="1" stopColor={D.rose} />
-        </LinearGradient>
-        <RadialGradient id={id + 'sun'} cx="200" cy={sunY} rx="190" ry="120" fx="200" fy={sunY} gradientUnits="userSpaceOnUse">
-          <Stop offset="0" stopColor={D.cream} stopOpacity="0.95" />
-          <Stop offset="0.18" stopColor={D.gold} stopOpacity="0.8" />
-          <Stop offset="0.45" stopColor={D.coral} stopOpacity="0.45" />
-          <Stop offset="1" stopColor={D.rose} stopOpacity="0" />
-        </RadialGradient>
-        <Mask id={id + 'moon'}>
-          <Rect x="0" y="0" width={W} height={H} fill={keep('#000000')} />
-          <Circle cx={moonX} cy={moonY} r="15" fill={keep('#FFFFFF')} />
-          <Circle cx={moonX + 7} cy={moonY - 6} r="13" fill={keep('#000000')} />
-        </Mask>
-      </Defs>
-      <Rect x="0" y="0" width={W} height={H} fill={`url(#${id}sky)`} />
-      {pts.map((p, i) => (
-        <Circle key={i} cx={p.x} cy={p.y} r={p.rad} fill={D.ink} fillOpacity={p.o} />
-      ))}
-      <Rect x="0" y="0" width={W} height={H} fill={D.cream} mask={`url(#${id}moon)`} />
-      <Circle cx={moonX} cy={moonY} r="26" fill={D.cream} fillOpacity={0.06} />
-      <Ellipse cx="200" cy={sunY} rx="190" ry="120" fill={`url(#${id}sun)`} />
-      {/* দূরের পাহাড় */}
-      <Path d={`M0 ${g - 26} Q 60 ${g - 44} 120 ${g - 30} T 240 ${g - 34} T 400 ${g - 28} V ${H} H 0 Z`} fill={D.violet} fillOpacity={0.55} />
-      <Path d={`M0 ${g - 12} Q 80 ${g - 26} 160 ${g - 14} T 300 ${g - 16} T 400 ${g - 10} V ${H} H 0 Z`} fill={D.deep} fillOpacity={0.85} />
-      {mosque ? <Path d={mosquePath(312, g - 6, 0.62)} fill={D.sil} /> : null}
-      <Rect x="0" y={g - 8} width={W} height={H - g + 8} fill={D.sil} />
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      {body}
     </Svg>
   );
 }
 
-/** ঝিকিমিকি তারা (কয়েকটি, আকাশের ওপর আলাদা পরতে) */
-export function Twinkles({ height, count = 6, seed = 3 }: { height: number; count?: number; seed?: number }) {
-  const items = useMemo(() => {
-    const r = rng(seed);
-    return Array.from({ length: count }, () => ({ l: 4 + r() * 88, t: 6 + r() * height * 0.45, d: 1400 + r() * 1800, s: 2.5 + r() * 2 }));
-  }, [height, count, seed]);
-  return (
-    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      {items.map((it, i) => (
-        <Twinkle key={i} {...it} />
-      ))}
-    </View>
-  );
-}
-function Twinkle({ l, t, d, s }: { l: number; t: number; d: number; s: number }) {
-  const a = useRef(new Animated.Value(0.2)).current;
-  useEffect(() => {
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(a, { toValue: 1, duration: d, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        Animated.timing(a, { toValue: 0.15, duration: d, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-      ])
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [a, d]);
-  return <Animated.View style={{ position: 'absolute', left: `${l}%`, top: t, width: s, height: s, borderRadius: s, backgroundColor: D.ink, opacity: a }} />;
+// ---------------- পঞ্চভুজ অগ্রগতি ----------------
+/** অ্যাপের প্রতীকের আকারে অগ্রগতি: ভোরের সোনালি থেকে আকাশি রেখা, ভেতরে লেখা */
+/** অগ্রগতির খালি অংশের রং: কাচে হালকা ছায়া, নইলে হালকা আকাশি */
+export function useTrack(): string {
+  return useGlass() ? 'rgba(11,36,52,0.09)' : C.sky100;
 }
 
-/** পঞ্চভুজ অগ্রগতি (অ্যাপের প্রতীকের আকার): ভেতরে বড় সংখ্যা */
-export function PentRing({ pct, size = 150, stroke = 9, children, color = D.gold }: { pct: number; size?: number; stroke?: number; children?: React.ReactNode; color?: string }) {
+export function PentRing({ pct, size = 120, stroke = 9, children }: { pct: number; size?: number; stroke?: number; children?: React.ReactNode }) {
+  const track = useTrack();
+  const id = useId('pr');
   const c = size / 2;
   const r = c - stroke;
-  const side = 2 * r * Math.sin(Math.PI / 5);
-  const len = side * 5;
+  const len = 2 * r * Math.sin(Math.PI / 5) * 5;
   const p = Math.max(0, Math.min(1, pct));
   const a = useRef(new Animated.Value(0)).current;
-  const [shown, setShown] = React.useState(0);
+  const [shown, setShown] = useState(0);
   useEffect(() => {
-    const id = a.addListener(({ value }) => setShown(value));
+    const l = a.addListener(({ value }) => setShown(value));
     Animated.timing(a, { toValue: p, duration: 900, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
-    return () => a.removeListener(id);
+    return () => a.removeListener(l);
   }, [a, p]);
   return (
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
       <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
-        <Polygon points={pentPoints(c, c + 3, r)} fill={D.night} fillOpacity={0.35} stroke={D.ink} strokeOpacity={0.14} strokeWidth={stroke} strokeLinejoin="round" />
+        <Defs>
+          <LinearGradient id={id} x1="0" y1="0" x2="1" y2="1">
+            <Stop offset="0" stopColor={H.dawn1} />
+            <Stop offset="1" stopColor={H.dawn2} />
+          </LinearGradient>
+        </Defs>
+        <Polygon points={pentPoints(c, c + 3, r)} fill="none" stroke={track} strokeWidth={stroke} strokeLinejoin="round" />
         <Polygon
           points={pentPoints(c, c + 3, r)}
           fill="none"
-          stroke={color}
+          stroke={`url(#${id})`}
           strokeWidth={stroke}
           strokeLinejoin="round"
           strokeLinecap="round"
           strokeDasharray={`${Math.max(0.01, len * shown)} ${len}`}
         />
-        <Polygon points={pentPoints(c, c + 3, r - stroke - 6)} fill="none" stroke={D.ink} strokeOpacity={0.07} strokeWidth={1} />
       </Svg>
       {children}
     </View>
   );
 }
 
-/** স্বচ্ছ কাচের কার্ড */
-export function Glass({ children, style, glow }: { children: React.ReactNode; style?: ViewStyle | ViewStyle[]; glow?: boolean }) {
-  return <View style={[hs.glass, glow && hs.glassGlow, style]}>{children}</View>;
-}
-
-/** ট্যাব-সারি: আইকন থাকলে আইকনের নিচে লেখা (চারটি ট্যাবও সরু ফোনে আঁটে) */
-export function Seg<T extends string>({ items, value, onChange, small }: { items: { id: T; label: string; icon?: IconName }[]; value: T; onChange: (v: T) => void; small?: boolean }) {
+/** ছোট গোল অগ্রগতি (ব্যাজ, দলের হার) */
+export function MiniRing({ pct, size = 54, color = C.blue, children, stroke = 3.5 }: { pct: number; size?: number; color?: string; children?: React.ReactNode; stroke?: number }) {
+  const track = useTrack();
+  const r = size / 2 - stroke;
+  const len = 2 * Math.PI * r;
   return (
-    <View style={[hs.seg, small && { padding: 3 }]} accessibilityRole="tablist">
-      {items.map((it) => {
-        const on = it.id === value;
-        const stack = !!it.icon && !small;
-        return (
-          <Pressable
-            key={it.id}
-            onPress={() => onChange(it.id)}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: on }}
-            accessibilityLabel={it.label}
-            style={[hs.segItem, small && { height: 34 }, stack && { height: 54, flexDirection: 'column', gap: 2 }, on && hs.segOn]}
-          >
-            {stack ? <Icon name={it.icon!} size={18} width={2.2} color={on ? D.night : D.sub} /> : null}
-            <Text style={[hs.segText, small && { fontSize: 12.5 }, stack && { fontSize: 12.5, lineHeight: 17 }, on && { color: D.night }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
-              {it.label}
-            </Text>
-          </Pressable>
-        );
-      })}
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
+        <Circle cx={size / 2} cy={size / 2} r={r} stroke={track} strokeWidth={stroke} fill="none" />
+        <Circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          stroke={color}
+          strokeWidth={stroke}
+          fill="none"
+          strokeLinecap="round"
+          strokeDasharray={`${Math.max(0.01, len * Math.max(0, Math.min(1, pct)))} ${len}`}
+          transform={`rotate(-90 ${size / 2} ${size / 2})`}
+        />
+      </Svg>
+      {children}
     </View>
   );
 }
 
 /** সরু অগ্রগতি-রেখা */
-export function Bar({ pct, color = D.gold, height = 6, track = D.line }: { pct: number; color?: string; height?: number; track?: string }) {
+export function Bar({ pct, color = C.blue, height = 6, track }: { pct: number; color?: string; height?: number; track?: string }) {
+  const tr = useTrack();
+  track = track ?? tr;
+  const v = Math.max(0, Math.min(1, pct));
   return (
-    <View style={{ height, borderRadius: height, backgroundColor: track, overflow: 'hidden' }}>
-      <View style={{ width: `${Math.max(0, Math.min(1, pct)) * 100}%`, height, borderRadius: height, backgroundColor: color }} />
+    <View style={{ height, borderRadius: height, backgroundColor: track, overflow: 'hidden' }} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(v * 100) }}>
+      <View style={{ width: `${v * 100}%`, height, borderRadius: height, backgroundColor: color }} />
     </View>
   );
 }
 
-/** ছোট গোল আইকন */
-export function Orb({ icon, color = D.gold, bg = D.goldSoft, size = 40 }: { icon: IconName; color?: string; bg?: string; size?: number }) {
+/** গোল আইকন-ঘর */
+export function Orb({ icon, hero, color = C.blue, bg = C.sky100, size = 42 }: { icon?: IconName; hero?: HeroIconName; color?: string; bg?: string; size?: number }) {
   return (
-    <View style={{ width: size, height: size, borderRadius: size / 2.6, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }}>
-      <Icon name={icon} size={size * 0.5} width={2} color={color} />
+    <View style={{ width: size, height: size, borderRadius: size * 0.34, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }}>
+      {hero ? <HeroIcon name={hero} size={size * 0.58} color={color} /> : icon ? <Icon name={icon} size={size * 0.48} width={2} color={color} /> : null}
     </View>
   );
 }
 
-/** পয়েন্টের ছোট চিহ্ন: +১৫ */
+/** পয়েন্টের ছোট চিহ্ন */
 export function PtsTag({ n, on, max }: { n: number; on: boolean; max?: number }) {
   return (
-    <View style={[hs.tag, on ? { backgroundColor: D.goldSoft, borderColor: 'rgba(244,201,93,0.4)' } : null]}>
-      <Text style={[hs.tagText, on && { color: D.gold }]}>
-        {on || !max ? '+' + bn(n) : '০/' + bn(max)}
-      </Text>
+    <View style={[hs.tag, on && hs.tagOn]}>
+      <Text style={[hs.tagText, on && { color: H.gold }]}>{on || !max ? '+' + bn(n) : '০/' + bn(max)}</Text>
     </View>
   );
 }
 
-/** ঢেউয়ের মতো স্পন্দিত বিন্দু (লাইভ) */
-export function Pulse({ color = D.green, size = 9 }: { color?: string; size?: number }) {
+/** স্পন্দিত বিন্দু (লাইভ) */
+export function Pulse({ color = C.green, size = 8 }: { color?: string; size?: number }) {
   const a = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     const loop = Animated.loop(Animated.timing(a, { toValue: 1, duration: 1600, easing: Easing.out(Easing.quad), useNativeDriver: true }));
@@ -262,7 +228,7 @@ export function Pulse({ color = D.green, size = 9 }: { color?: string; size?: nu
           height: size * 2.4,
           borderRadius: size * 1.2,
           backgroundColor: color,
-          opacity: a.interpolate({ inputRange: [0, 1], outputRange: [0.45, 0] }),
+          opacity: a.interpolate({ inputRange: [0, 1], outputRange: [0.35, 0] }),
           transform: [{ scale: a.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }) }],
         }}
       />
@@ -271,98 +237,152 @@ export function Pulse({ color = D.green, size = 9 }: { color?: string; size?: nu
   );
 }
 
-/** আলতো ভেসে ওঠা (ট্যাব বদলালে) */
+/** ট্যাব বদলালে আলতো ভেসে ওঠা */
 export function FadeUp({ children, k }: { children: React.ReactNode; k: string }) {
   const a = useRef(new Animated.Value(0)).current;
   React.useLayoutEffect(() => {
     a.setValue(0);
-    Animated.timing(a, { toValue: 1, duration: 320, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+    Animated.timing(a, { toValue: 1, duration: 300, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
   }, [a, k]);
-  return <Animated.View style={{ gap: 12, opacity: a, transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) }] }}>{children}</Animated.View>;
+  return <Animated.View style={{ gap: 12, opacity: a, transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }] }}>{children}</Animated.View>;
 }
 
-export const hs = StyleSheet.create({
-  glass: { backgroundColor: D.card, borderRadius: 22, borderWidth: 1, borderColor: D.line, padding: 16, gap: 12 },
-  glassGlow: { borderColor: 'rgba(244,201,93,0.35)', backgroundColor: 'rgba(244,201,93,0.08)' },
-  seg: { flexDirection: 'row', backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: 18, padding: 4, gap: 4, borderWidth: 1, borderColor: D.line },
-  segItem: { flex: 1, height: 40, borderRadius: 14, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 5, paddingHorizontal: 4 },
-  segOn: { backgroundColor: D.gold },
-  segText: { fontFamily: F.b6, fontSize: 13.5, color: D.sub },
-  tag: { minWidth: 46, paddingHorizontal: 9, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: D.line, backgroundColor: 'rgba(255,255,255,0.05)' },
-  tagText: { fontFamily: F.h6, fontSize: 13.5, color: D.mute },
-  h1: { fontFamily: F.h7, fontSize: 24, color: D.ink, lineHeight: 32 },
-  h2: { fontFamily: F.h6, fontSize: 17.5, color: D.ink, lineHeight: 25 },
-  h3: { fontFamily: F.h6, fontSize: 15, color: D.ink, lineHeight: 22 },
-  p: { fontFamily: F.b4, fontSize: 14, color: D.sub, lineHeight: 21 },
-  small: { fontFamily: F.b4, fontSize: 12.5, color: D.mute, lineHeight: 18 },
-  label: { fontFamily: F.b6, fontSize: 12, color: D.gold, letterSpacing: 0.3 },
-  big: { fontFamily: F.h7, fontSize: 40, color: D.ink, lineHeight: 48 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  btn: { height: 48, borderRadius: 16, backgroundColor: D.gold, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8, paddingHorizontal: 16 },
-  btnText: { fontFamily: F.h6, fontSize: 15.5, color: D.night },
-  btnGhost: { height: 46, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.08)', borderWidth: 1, borderColor: D.line, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8, paddingHorizontal: 14 },
-  btnGhostText: { fontFamily: F.b6, fontSize: 14.5, color: D.ink },
-  chip: { height: 34, paddingHorizontal: 13, borderRadius: 17, borderWidth: 1, borderColor: D.line, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.05)' },
-  chipOn: { backgroundColor: D.gold, borderColor: D.gold },
-  chipText: { fontFamily: F.b6, fontSize: 13, color: D.sub },
-  input: { height: 48, borderRadius: 14, borderWidth: 1, borderColor: D.line, backgroundColor: 'rgba(255,255,255,0.06)', paddingHorizontal: 14, fontFamily: F.b5, fontSize: 15.5, color: D.ink },
-});
-
-/** সোনালি বোতাম */
-export function GoldBtn({ title, icon, onPress, disabled, style, loading }: { title: string; icon?: IconName; onPress: () => void; disabled?: boolean; style?: ViewStyle; loading?: boolean }) {
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled || loading}
-      accessibilityRole="button"
-      accessibilityState={{ disabled: !!disabled, busy: !!loading }}
-      style={({ pressed }) => [hs.btn, (disabled || loading) && { opacity: 0.5 }, pressed && { transform: [{ scale: 0.98 }], opacity: 0.9 }, style]}
-    >
-      {icon ? <Icon name={icon} size={18} width={2.3} color={D.night} /> : null}
-      <Text style={hs.btnText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
-        {loading ? 'একটু অপেক্ষা…' : title}
-      </Text>
-    </Pressable>
-  );
-}
-
-export function GhostBtn({ title, icon, onPress, style, disabled }: { title: string; icon?: IconName; onPress: () => void; style?: ViewStyle; disabled?: boolean }) {
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      accessibilityRole="button"
-      style={({ pressed }) => [hs.btnGhost, disabled && { opacity: 0.45 }, pressed && { opacity: 0.8 }, style]}
-    >
-      {icon ? <Icon name={icon} size={17} width={2.2} color={D.gold} /> : null}
-      <Text style={hs.btnGhostText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
-        {title}
-      </Text>
-    </Pressable>
-  );
-}
-
-export function Chip({ label, on, onPress }: { label: string; on?: boolean; onPress: () => void }) {
+/** ছোট বাছাই-চিপ */
+export function Chip({ label, on, onPress, icon }: { label: string; on?: boolean; onPress: () => void; icon?: IconName }) {
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: !!on }} style={({ pressed }) => [hs.chip, on && hs.chipOn, pressed && { opacity: 0.8 }]}>
-      <Text style={[hs.chipText, on && { color: D.night }]}>{label}</Text>
+      {icon ? <Icon name={icon} size={14} width={2.2} color={on ? C.white : C.blue} /> : null}
+      <Text style={[hs.chipText, on && { color: C.white }]}>{label}</Text>
     </Pressable>
   );
 }
 
-/** ছোট গোল বৃত্তের অগ্রগতি (ব্যাজের জন্য) */
-export function MiniRing({ pct, size = 54, color = D.gold, children }: { pct: number; size?: number; color?: string; children?: React.ReactNode }) {
-  const r = size / 2 - 3;
-  const len = 2 * Math.PI * r;
+/** দুই/তিন ভাগের বাছাই (ইউনিট/সংগঠন/সারা দেশ ইত্যাদি) */
+export function Segment<T extends string>({ items, value, onChange }: { items: { id: T; label: string }[]; value: T; onChange: (v: T) => void }) {
   return (
-    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
-      <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
-        <Circle cx={size / 2} cy={size / 2} r={r} stroke={D.ink} strokeOpacity={0.12} strokeWidth={3} fill="none" />
-        <G rotation={-90} origin={`${size / 2}, ${size / 2}`}>
-          <Circle cx={size / 2} cy={size / 2} r={r} stroke={color} strokeWidth={3} fill="none" strokeLinecap="round" strokeDasharray={`${Math.max(0.01, len * Math.max(0, Math.min(1, pct)))} ${len}`} />
-        </G>
-      </Svg>
-      {children}
+    <View style={hs.seg} accessibilityRole="tablist">
+      {items.map((it) => {
+        const on = it.id === value;
+        return (
+          <Pressable key={it.id} onPress={() => onChange(it.id)} accessibilityRole="tab" accessibilityState={{ selected: on }} style={[hs.segItem, on && hs.segOn]}>
+            <Text style={[hs.segText, on && hs.segTextOn]} numberOfLines={1}>
+              {it.label}
+            </Text>
+          </Pressable>
+        );
+      })}
     </View>
   );
 }
+
+// ---------------- নিচের মেনু (হোমের মেনুর মতোই) ----------------
+export type HeroTabItem<T extends string> = { id: T; label: string; icon: HeroIconName };
+
+/** পাতার নিচের মেনু: অ্যাপের মূল মেনুর মতো ভাসমান বার, পেছনের আকাশি ঘর গড়িয়ে নতুন ট্যাবে যায় */
+export function HeroTabBar<T extends string>({ items, value, onChange }: { items: HeroTabItem<T>[]; value: T; onChange: (v: T) => void }) {
+  const insets = useSafeAreaInsets();
+  const glass = useGlass();
+  const idx = Math.max(0, items.findIndex((x) => x.id === value));
+  const [width, setWidth] = useState(0);
+  const x = useRef(new Animated.Value(idx)).current;
+  const stretch = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    Animated.parallel([
+      Animated.spring(x, { toValue: idx, useNativeDriver: true, damping: 15, stiffness: 170, mass: 0.9 }),
+      Animated.sequence([
+        Animated.timing(stretch, { toValue: 1.16, duration: 110, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+        Animated.spring(stretch, { toValue: 1, useNativeDriver: true, damping: 9, stiffness: 200 }),
+      ]),
+    ]).start();
+  }, [idx, x, stretch]);
+  const w = width / items.length;
+  const last = Math.max(1, items.length - 1);
+  return (
+    <View style={[us.tabWrap, { paddingBottom: insets.bottom + 12 }, glass ? us.gTabWrap : hs.barWrap]} pointerEvents="box-none">
+      <View style={[us.tabBar, glass && us.gTabBar]}>
+        {glass ? <BlurView intensity={45} tint="light" style={[StyleSheet.absoluteFill, us.gTabBlur]} /> : null}
+        <View style={us.tabRow} onLayout={(e) => setWidth(e.nativeEvent.layout.width)} accessibilityRole="tablist">
+          {w > 0 ? (
+            <Animated.View
+              pointerEvents="none"
+              style={[us.tabPill, glass && us.gTabPill, { width: w, transform: [{ translateX: x.interpolate({ inputRange: [0, last], outputRange: [0, w * last] }) }, { scaleX: stretch }] }]}
+            />
+          ) : null}
+          {items.map((it) => (
+            <HeroTabCell key={it.id} item={it} on={it.id === value} onPress={() => onChange(it.id)} />
+          ))}
+        </View>
+      </View>
+    </View>
+  );
+}
+
+function HeroTabCell<T extends string>({ item, on, onPress }: { item: HeroTabItem<T>; on: boolean; onPress: () => void }) {
+  const lift = useRef(new Animated.Value(on ? 1 : 0)).current;
+  useEffect(() => {
+    Animated.spring(lift, { toValue: on ? 1 : 0, useNativeDriver: true, damping: 12, stiffness: 200, mass: 0.8 }).start();
+  }, [on, lift]);
+  return (
+    <View style={us.tabCell}>
+      <Pressable onPress={onPress} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={item.label} style={[us.tab, { minHeight: 52 }]}>
+        <Animated.View style={{ transform: [{ scale: lift.interpolate({ inputRange: [0, 1], outputRange: [1, 1.1] }) }, { translateY: lift.interpolate({ inputRange: [0, 1], outputRange: [0, -1] }) }] }}>
+          <HeroIcon name={item.icon} size={23} on={on} />
+        </Animated.View>
+        <Text style={[us.tabText, on && { color: C.blue, fontFamily: F.b6 }]} numberOfLines={1}>
+          {item.label}
+        </Text>
+      </Pressable>
+    </View>
+  );
+}
+
+/** নিচের মেনুর জন্য স্ক্রলের শেষে ফাঁক */
+export function useBarSpace() {
+  const insets = useSafeAreaInsets();
+  return 104 + insets.bottom;
+}
+
+/** শিরোনাম + ছোট লেখা + ডানে কিছু */
+export function Head({ title, sub, right, label }: { title: string; sub?: string; right?: React.ReactNode; label?: string }) {
+  return (
+    <View style={hs.row}>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        {label ? <Text style={hs.label}>{label}</Text> : null}
+        <Text style={hs.h3}>{title}</Text>
+        {sub ? <Text style={hs.small}>{sub}</Text> : null}
+      </View>
+      {right}
+    </View>
+  );
+}
+
+/** হালকা রঙিন ছোট বাক্স */
+export function Tint({ children, tone = 'sky', style }: { children: React.ReactNode; tone?: 'sky' | 'gold' | 'green'; style?: ViewStyle | ViewStyle[] }) {
+  const bg = tone === 'gold' ? H.goldSoft : tone === 'green' ? H.greenSoft : C.infoBg;
+  const line = tone === 'gold' ? H.goldLine : tone === 'green' ? C.greenLine : C.infoLine;
+  return <View style={[{ backgroundColor: bg, borderColor: line, borderWidth: 1, borderRadius: 14, padding: 12, gap: 8 }, style]}>{children}</View>;
+}
+
+export const hs = StyleSheet.create({
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  h1: { fontFamily: F.h7, fontSize: 22, color: C.navy, lineHeight: 30 },
+  h2: { fontFamily: F.h6, fontSize: 17, color: C.navy, lineHeight: 24 },
+  h3: { fontFamily: F.h6, fontSize: 15.5, color: C.navy, lineHeight: 22 },
+  p: { fontFamily: F.b4, fontSize: 14, color: C.muted, lineHeight: 21 },
+  small: { fontFamily: F.b4, fontSize: 12.5, color: C.muted, lineHeight: 18 },
+  label: { fontFamily: F.b6, fontSize: 12, color: H.gold, letterSpacing: 0.2, lineHeight: 17 },
+  big: { fontFamily: F.h7, fontSize: 34, color: C.navy, lineHeight: 42 },
+  tag: { minWidth: 46, paddingHorizontal: 9, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: C.lineSoft, backgroundColor: C.ground },
+  tagOn: { backgroundColor: H.goldSoft, borderColor: H.goldLine },
+  tagText: { fontFamily: F.h6, fontSize: 13.5, color: C.faint },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 34, paddingHorizontal: 13, borderRadius: 17, borderWidth: 1, borderColor: C.line, backgroundColor: C.white },
+  chipOn: { backgroundColor: C.navy, borderColor: C.navy },
+  chipText: { fontFamily: F.b6, fontSize: 13, color: C.navy2 },
+  seg: { flexDirection: 'row', backgroundColor: C.sky100, borderRadius: 16, padding: 4, gap: 4 },
+  segItem: { flex: 1, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
+  segOn: { backgroundColor: C.white, ...Platform.select({ ios: { shadowColor: '#0B2434', shadowOpacity: 0.08, shadowRadius: 6, shadowOffset: { width: 0, height: 2 } }, android: { elevation: 1 }, default: {} }) },
+  segText: { fontFamily: F.b5, fontSize: 13, color: C.muted },
+  segTextOn: { fontFamily: F.b6, color: C.navy },
+  barWrap: { backgroundColor: 'transparent', position: 'absolute', left: 0, right: 0, bottom: 0 },
+  sep: { height: 1, backgroundColor: C.lineSoft },
+});

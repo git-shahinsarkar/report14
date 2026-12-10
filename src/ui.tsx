@@ -7,7 +7,7 @@ import { bn, dateKey, MONTHS_SHORT, num } from './bn';
 import { filledCount, SLOT_COUNT, type Stat } from './calc';
 import type { Field } from './forms';
 import { DeenIcon, Icon, IconName } from './icons';
-import { useT } from './i18n';
+import { useNavT } from './i18n';
 import { useLock } from './lock';
 import { useNav } from './nav';
 import { useRemote } from './remote';
@@ -628,12 +628,12 @@ const springTo = (v: Animated.Value, to: number, delay: number) =>
  */
 export function TabBar({ active, blurTarget }: { active: string; blurTarget?: React.RefObject<React.ComponentRef<typeof View> | null> }) {
   const nav = useNav();
-  const t = useT();
+  const t = useNavT();
   const insets = useSafeAreaInsets();
   const glass = useGlass();
   const remote = useRemote();
   // দূর থেকে শপ চালু হলে তৃতীয় ঘরে "পরিকল্পনা"-র বদলে শপ
-  const third: Tab = remote.shopTab ? { name: 'shop', bn: remote.shopTitle, en: remote.shopTitle, icon: 'shopBag' } : PLAN_TAB;
+  const third: Tab = remote.shopTab ? { name: 'shop', bn: remote.shopTitle, en: 'Shop', icon: 'shopBag' } : PLAN_TAB;
   const main = [HOME_TAB, MONTH_TAB, third];
 
   const [more, setMore] = useState(MORE_NAMES.includes(active));

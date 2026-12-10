@@ -1,10 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { addMonths, dateKey, monthTitle } from '../bn';
 import { PLAN_SECTIONS } from '../forms';
+import { Icon } from '../icons';
+import { useNav } from '../nav';
 import { Doc, planKey, useDoc, useStore } from '../store';
-import { Accordion, Btn, FieldGrid, Header, Rise, s, Switcher, useTabSpace, useSaved } from '../ui';
+import { C, F } from '../theme';
+import { Accordion, Btn, FieldGrid, Header, Rise, s, Switcher, useGlass, useTabSpace, useSaved } from '../ui';
 
 export default function Plan({ onBack }: { onBack?: () => void }) {
   const [ym, setYm] = useState(dateKey(new Date()).slice(0, 7));
@@ -69,7 +72,44 @@ function PlanForm({ ym }: { ym: string }) {
           flash();
         }}
       />
+      <YearPlanLink />
     </ScrollView>
     </Rise>
   );
 }
+
+/** সবার নিচে বার্ষিক পরিকল্পনায় যাওয়ার আলাদা ধাঁচের কার্ড-বোতাম (সাধারণ বোতামের মতো নয়) */
+function YearPlanLink() {
+  const nav = useNav();
+  const glass = useGlass();
+  return (
+    <Pressable
+      onPress={() => nav.go({ name: 'yearPlan' })}
+      accessibilityRole="button"
+      accessibilityLabel="বার্ষিক পরিকল্পনা খুলুন"
+      style={({ pressed }) => [st.year, glass && st.yearGlass, pressed && { transform: [{ scale: 0.98 }], opacity: 0.92 }]}
+    >
+      <View style={st.yearIcon}>
+        <Icon name="year" size={22} width={2.1} color="#B7790A" />
+      </View>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={st.yearKicker}>পুরো বছর এক নজরে</Text>
+        <Text style={st.yearTitle}>বার্ষিক পরিকল্পনা</Text>
+        <Text style={st.yearSub}>বছরের লক্ষ্য ঠিক করুন, মাসে মাসে কতটা এগোল দেখুন</Text>
+      </View>
+      <View style={st.yearGo}>
+        <Icon name="right" size={16} width={2.6} color={C.white} />
+      </View>
+    </Pressable>
+  );
+}
+
+const st = StyleSheet.create({
+  year: { flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 6, padding: 16, borderRadius: 22, backgroundColor: '#FFF7E6', borderWidth: 1.5, borderColor: '#F5D894', borderStyle: 'dashed' },
+  yearGlass: { backgroundColor: 'rgba(255,244,219,0.72)' },
+  yearIcon: { width: 48, height: 48, borderRadius: 16, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#F5D894', alignItems: 'center', justifyContent: 'center' },
+  yearKicker: { fontFamily: F.b6, fontSize: 12, color: '#B7790A' },
+  yearTitle: { fontFamily: F.h7, fontSize: 17.5, color: C.navy, lineHeight: 25 },
+  yearSub: { fontFamily: F.b4, fontSize: 12.5, color: C.muted, lineHeight: 18 },
+  yearGo: { width: 34, height: 34, borderRadius: 17, backgroundColor: '#D99A0B', alignItems: 'center', justifyContent: 'center' },
+});

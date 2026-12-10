@@ -1,25 +1,16 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { supabase } from '../auth';
 import { allowOrigin, downloadAudio, localAudio, removeAudio } from './net';
+import { SEERAH_EPISODES, SEERAH_SERIES } from './seerahList';
 
 /**
- * সীরাহর অডিও প্লেলিস্ট: পর্বগুলো ড্যাশবোর্ড থেকে যোগ হয় (Supabase: seerah_episodes)।
- * তালিকা ফোনে রাখা থাকে, তাই ইন্টারনেট ছাড়াও দেখা যায়; ডাউনলোড করা পর্ব অফলাইনে বাজে।
+ * সীরাহর অডিও প্লেলিস্ট: ৭০ পর্বের তালিকা অ্যাপের ভেতরেই (seerahList.ts), অডিও GitHub Release-এ।
+ * ডাউনলোড করা পর্ব অফলাইনে বাজে।
  */
 export type Era = 'intro' | 'makki' | 'madani' | 'other';
 export type Episode = { id: string; num: number; title: string; era: Era; url: string; duration: number; size: number };
 export type Series = { title: string; credit: string; note: string };
 
-const LIST_KEY = 'seerah:list';
-const SERIES_KEY = 'seerah:series';
 const LISTEN_KEY = 'seerah:listen';
-
-const clean = (r: Record<string, unknown>): Episode | null => {
-  const url = typeof r.audio_url === 'string' ? r.audio_url : '';
-  if (!/^https:\/\/[^\s]+$/.test(url)) return null;
-  const era = (['intro', 'makki', 'madani', 'other'] as const).includes(r.era as Era) ? (r.era as Era) : 'other';
-  return { id: String(r.id), num: Number(r.num) || 0, title: String(r.title ?? '').slice(0, 160), era, url, duration: Number(r.duration_sec) || 0, size: Number(r.size_bytes) || 0 };
-};
 
 function trust(list: Episode[]) {
   // শুধু নিজেদের তালিকায় থাকা ঠিকানা থেকেই অডিও নামানো যায়
@@ -28,33 +19,15 @@ function trust(list: Episode[]) {
     if (m) allowOrigin(m[0]);
   }
 }
+trust(SEERAH_EPISODES);
 
+/** পর্বের তালিকা অ্যাপের ভেতরেই (GitHub Release-এর লিংক) — ইন্টারনেট ছাড়াও দেখা যায় */
 export async function cachedEpisodes(): Promise<{ list: Episode[]; series: Series | null }> {
-  try {
-    const list = JSON.parse((await AsyncStorage.getItem(LIST_KEY)) ?? '[]') as Episode[];
-    const series = JSON.parse((await AsyncStorage.getItem(SERIES_KEY)) ?? 'null') as Series | null;
-    const ok = Array.isArray(list) ? list : [];
-    trust(ok);
-    return { list: ok, series };
-  } catch {
-    return { list: [], series: null };
-  }
+  return { list: SEERAH_EPISODES, series: SEERAH_SERIES };
 }
 
 export async function fetchEpisodes(): Promise<{ list: Episode[]; series: Series | null }> {
-  if (!supabase) return cachedEpisodes();
-  const [eps, cfg] = await Promise.all([
-    supabase.from('seerah_episodes').select('id,num,title,era,audio_url,duration_sec,size_bytes').eq('published', true).order('num', { ascending: true }).limit(500),
-    supabase.from('app_config').select('seerah').eq('id', 1).maybeSingle(),
-  ]);
-  if (eps.error) throw eps.error;
-  const list = (eps.data ?? []).map((r) => clean(r as Record<string, unknown>)).filter((x): x is Episode => !!x);
-  const raw = (cfg.data as { seerah?: Record<string, unknown> } | null)?.seerah ?? {};
-  const series: Series = { title: String(raw.title ?? '').slice(0, 80), credit: String(raw.credit ?? '').slice(0, 120), note: String(raw.note ?? '').slice(0, 300) };
-  trust(list);
-  await AsyncStorage.setItem(LIST_KEY, JSON.stringify(list));
-  await AsyncStorage.setItem(SERIES_KEY, JSON.stringify(series));
-  return { list, series };
+  return { list: SEERAH_EPISODES, series: SEERAH_SERIES };
 }
 
 export const isDownloaded = (e: Episode) => !!localAudio('seerah', e.id + '.mp3');

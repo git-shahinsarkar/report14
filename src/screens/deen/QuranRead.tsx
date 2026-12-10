@@ -14,7 +14,7 @@ import { readList, RECITERS, useDeenPrefs } from '../../deen/prefs';
 import { useArabicFont } from '../../deen/fonts';
 import { ayahTrack, Edition, globalAyah, juzOf, juzParts, loadChapter, loadEditions, loadPron, markEver, markRead, readLog, setAdded, Verse } from '../../deen/quran';
 import { SURAHS } from '../../deen/quranMeta';
-import { OcrBadge, PentaNum, pentPoints, useReportAdd } from './parts';
+import { DeenLoader, OcrBadge, PentaNum, pentPoints, useReportAdd } from './parts';
 import { QuranSettings, LANG_BN } from './QuranSettings';
 import { DownloadDialog, PronBadge, RepeatDialog, RepeatMode } from './QuranTools';
 import { surahName } from './Quran';
@@ -392,10 +392,7 @@ export default function QuranRead({ surah, ayah, juz }: { surah: number; ayah?: 
           <Btn title={t('আবার চেষ্টা করুন', 'Try again')} icon="refresh" onPress={load} />
         </View>
       ) : !rows ? (
-        <View style={{ padding: 40, alignItems: 'center', gap: 10 }}>
-          <ActivityIndicator color={C.blue} />
-          <Text style={s.muted}>{juz ? t('পারা খোলা হচ্ছে…', 'Opening juz…') : t('সূরা খোলা হচ্ছে…', 'Opening surah…')}</Text>
-        </View>
+        <DeenLoader kind="quran" text={juz ? 'পারা খোলা হচ্ছে…' : 'সূরা খোলা হচ্ছে…'} />
       ) : (
         <FlatList
           ref={list}

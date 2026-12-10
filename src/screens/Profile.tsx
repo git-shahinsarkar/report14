@@ -8,7 +8,7 @@ import { useNav } from '../nav';
 import { useStore } from '../store';
 import { C, F } from '../theme';
 import { Card, Header, Rise, s, useTabSpace } from '../ui';
-import { useT } from '../i18n';
+import { useNavT, useT } from '../i18n';
 import { ProfileHero, SettingsList } from './Settings';
 
 /**
@@ -17,6 +17,7 @@ import { ProfileHero, SettingsList } from './Settings';
  */
 export default function Profile() {
   const t = useT();
+  const nt = useNavT();
   const donation = useDonation();
   const nav = useNav();
   const tabSpace = useTabSpace();
@@ -37,8 +38,8 @@ export default function Profile() {
   return (
     <View style={s.screen}>
       <Header
-        title={t('সেটিং', 'Settings')}
-        subtitle={t('প্রোফাইল, রিপোর্ট ও অ্যাপের সব সেটিং', 'Profile, reports and all app settings')}
+        title={nt('সেটিং', 'Settings')}
+        subtitle={nt('প্রোফাইল, রিপোর্ট ও অ্যাপের সব সেটিং', 'Profile, reports and all app settings')}
         right={
           donation.enabled ? (
             <Pressable onPress={() => nav.go({ name: 'donate' })} accessibilityRole="button" accessibilityLabel={t('ডোনেট করুন', 'Donate')} style={({ pressed }) => [st.donate, pressed && { opacity: 0.85 }]}>

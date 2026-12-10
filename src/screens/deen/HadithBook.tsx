@@ -13,7 +13,7 @@ import { BookHadith, bookRead, bookSection, markBookRead } from '../../deen/hadi
 import { BOOKS } from '../../deen/hadithBooks';
 import { GradeBadge } from './Hadith';
 import { useHadithActions } from './HadithPages';
-import { PentaNum } from './parts';
+import { DeenLoader, PentaNum } from './parts';
 import { useReadTimer } from '../../hero/timer';
 
 type Row = BookHadith & { arText: string };
@@ -123,9 +123,7 @@ function Section({ bookId, section }: { bookId: string; section: number }) {
           <Btn title={t('আবার চেষ্টা করুন', 'Try again')} icon="refresh" onPress={load} />
         </View>
       ) : !rows ? (
-        <View style={{ padding: 40, alignItems: 'center' }}>
-          <ActivityIndicator color={C.blue} />
-        </View>
+        <DeenLoader kind="hadith" text="অধ্যায় খোলা হচ্ছে…" lines={4} />
       ) : (
         <FlatList
           data={rows}

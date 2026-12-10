@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useOnForeground } from '../cloud';
+import { reportSeerah } from '../deen/seerahReport';
 import { fetchMe, signedIn, submit } from './api';
 import { submitDays } from './engine';
 import { syncHeroNotifications } from './notify';
@@ -47,6 +48,8 @@ export function HeroSync() {
   }, [sig]);
 
   useOnForeground(() => {
+    // সীরাহ শোনার ১৫ দিনের মোট (শেষ হওয়া পর্ব থাকলে)
+    reportSeerah().catch(() => {});
     const c = ref.current;
     if (c && ready) pushHero(submitDays(c), c.streak, c.best, true);
     else

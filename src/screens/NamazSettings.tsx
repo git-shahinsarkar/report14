@@ -10,6 +10,9 @@ import { TimeWheel } from '../timewheel';
 import { BottomBar, Btn, Card, CardTitle, Dialog, Header, Rise, s, useSaved } from '../ui';
 import { syncNamazWidget, widgetInteractive, widgetSupported, widgetText } from '../namazWidget';
 import { keep } from '../palette';
+import { cleanupTones, JamaatCfg, realAlarms, useAlarms, WAQT_OF } from '../alarm';
+import { ToneRow } from '../alarmUi';
+import { bn } from '../bn';
 
 type Times = [number, number][];
 
@@ -115,6 +118,8 @@ export default function NamazSettings() {
               </View>
             </Card>
           ) : null}
+
+          <JamaatReminder times={times} />
 
           <Card style={{ gap: 10 }}>
             <CardTitle icon="namaz" title="চিহ্নগুলোর মানে" />
@@ -307,9 +312,75 @@ const st = StyleSheet.create({
   waqt: { width: 58, fontFamily: F.b6, fontSize: 15, color: C.navy },
   chip: { flex: 1, height: 44, borderRadius: 14, borderWidth: 1.5, borderColor: C.line, backgroundColor: C.ground, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 },
   chipOn: { backgroundColor: C.blue, borderColor: C.blue },
+  pick: { height: 38, paddingHorizontal: 14, borderRadius: 12, borderWidth: 1.5, borderColor: C.line, backgroundColor: C.ground, alignItems: 'center', justifyContent: 'center' },
   chipText: { fontFamily: F.b6, fontSize: 14, color: C.navy },
   editTitle: { fontFamily: F.b6, fontSize: 14, color: C.blue },
   warn: { fontFamily: F.b5, fontSize: 13, color: C.amberText },
   dot: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   dotText: { fontFamily: F.b6, fontSize: 12, color: C.white, lineHeight: 16 },
 });
+
+/**
+ * জামাতের রিমাইন্ডার: চালু থাকলে প্রতি ওয়াক্তে জামাতের কয়েক মিনিট আগে অ্যালার্ম বাজে, সাথে নোটিফিকেশন।
+ * রিংটোন বদলানো যায় (ফোনের টোন / ফোনের রিংটোন / নিজের অডিও ফাইল)। সেটিং সঙ্গে সঙ্গে সংরক্ষিত হয়।
+ */
+function JamaatReminder({ times }: { times: [number, number][] }) {
+  const al = useAlarms();
+  const j = al.jamaat;
+  const set = (p: Partial<JamaatCfg>) => {
+    const next = { fajr: al.fajr, jamaat: { ...j, ...p } };
+    cleanupTones({ fajr: al.fajr, jamaat: j }, next);
+    al.save(next);
+  };
+  return (
+    <Card style={{ gap: 12 }}>
+      <View style={st.switchRow}>
+        <View style={{ flex: 1 }}>
+          <Text style={st.switchText}>জামাতের রিমাইন্ডার</Text>
+          <Text style={s.muted}>{realAlarms ? 'জামাতের আগে অ্যালার্ম বাজবে, সাথে নোটিফিকেশন' : 'জামাতের আগে নোটিফিকেশন আসবে'}</Text>
+        </View>
+        <Switch
+          value={j.on}
+          onValueChange={(v) => {
+            LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+            set({ on: v });
+          }}
+          accessibilityLabel="জামাতের রিমাইন্ডার"
+        />
+      </View>
+      {j.on ? (
+        <>
+          <View style={{ gap: 8 }}>
+            <Text style={st.editTitle}>জামাতের কত আগে</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              {[0, 5, 10, 15, 20].map((m) => (
+                <Pressable key={m} onPress={() => set({ before: m })} accessibilityRole="button" accessibilityState={{ selected: j.before === m }} style={[st.pick, j.before === m && st.chipOn]}>
+                  <Text style={[st.chipText, j.before === m && { color: C.white }]}>{m ? bn(m) + ' মিনিট' : 'ঠিক সময়ে'}</Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+          <View style={{ gap: 8 }}>
+            <Text style={st.editTitle}>কোন ওয়াক্তে</Text>
+            {WAQT_NAMES.map((name, i) => {
+              const at = (times[i][0] - j.before + 1440) % 1440;
+              return (
+                <View key={name} style={[st.switchRow, { paddingVertical: 2 }]}>
+                  <Text style={[st.waqt, { flex: 1 }]}>{name}</Text>
+                  <Text style={s.muted}>{j.waqt[i] ? timeText(at) + '-এ বাজবে' : 'বন্ধ'}</Text>
+                  <Switch value={j.waqt[i]} onValueChange={(v) => set({ waqt: j.waqt.map((x, k) => (k === i ? v : x)) })} accessibilityLabel={WAQT_OF[i] + ' জামাতের রিমাইন্ডার'} />
+                </View>
+              );
+            })}
+          </View>
+          <ToneRow tone={j.tone} onChange={(t) => set({ tone: t })} />
+          <View style={st.switchRow}>
+            <Text style={[st.switchText, { flex: 1, fontSize: 14.5 }]}>কাঁপুনি</Text>
+            <Switch value={j.vibrate} onValueChange={(v) => set({ vibrate: v })} accessibilityLabel="কাঁপুনি" />
+          </View>
+          <Text style={s.muted}>সময় ওপরের জামায়াতের সময় থেকে নেওয়া হয় (সংরক্ষণের পর)। রিমাইন্ডার প্রায় এক মিনিট বাজে; নোটিফিকেশন থেকে বন্ধ করা যায়।</Text>
+        </>
+      ) : null}
+    </Card>
+  );
+}

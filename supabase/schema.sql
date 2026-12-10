@@ -3619,3 +3619,76 @@ grant execute on function public.hero_me(), public.hero_set(text, boolean), publ
   public.hero_campaign_join(uuid), public.admin_hero_stats(), public.admin_hero_unflag(uuid), public.admin_hero_mosque_active(uuid, boolean),
   public.admin_hero_campaigns(), public.admin_hero_campaign_save(uuid, jsonb), public.admin_hero_campaign_delete(uuid), public.admin_hero_draw(uuid, int)
   to authenticated;
+
+-- =====================================================================
+-- ---------- ১৭. সীরাহ শোনার হিসাব (১৫ দিন পরপর) ----------
+-- ফোন প্রতিদিন কত সেকেন্ড সীরাহ শোনা হলো তা নিজের কাছেই রাখে। ১৫ দিনের একটি পর্ব শেষ হলে শুধু সেই পর্বের
+-- মোট সেকেন্ড একবার পাঠায় — কোন পর্ব, কোন দিন বা কখন শুনেছেন তা কখনো সার্ভারে আসে না।
+-- পর্ব গোনা শুরু ২০২৬-১২-০১ (ঢাকা) থেকে: পর্ব n = ১ ডিসেম্বর + ১৫n দিন থেকে ১৫ দিন।
+-- ড্যাশবোর্ডে: মোট ঘণ্টা, কতজন শুনছেন (পর্বে ১ ঘণ্টা বা তার বেশি শুনলে "জন"), জনপ্রতি গড়।
+-- সীরাহর পর্বগুলো এখন অ্যাপের ভেতরেই (GitHub Release), তাই seerah_episodes টেবিল আর পড়া হয় না।
+-- টেবিল সরাসরি বন্ধ; কাজ শুধু নিচের ফাংশন দিয়ে।
+-- =====================================================================
+create table if not exists public.seerah_listen (
+  user_id uuid not null references auth.users on delete cascade,
+  period int not null check (period between 0 and 100000),
+  seconds int not null check (seconds between 1 and 648000),
+  at timestamptz not null default now(),
+  primary key (user_id, period)
+);
+create index if not exists seerah_listen_period on public.seerah_listen (period);
+alter table public.seerah_listen enable row level security;
+revoke all on table public.seerah_listen from public, anon, authenticated;
+
+-- শুরুর দিন ও আজকের পর্ব (ঢাকার তারিখে)
+create or replace function public.seerah_epoch() returns date
+language sql immutable set search_path = public, pg_temp as $$ select date '2026-12-01' $$;
+create or replace function public.seerah_period_now() returns int
+language sql stable set search_path = public, pg_temp as $$
+  select floor((public.hero_today() - public.seerah_epoch())::numeric / 15)::int
+$$;
+
+-- ফোন থেকে: শেষ হয়ে যাওয়া একটি পর্বের মোট শোনা সেকেন্ড (দিনে ১২ ঘণ্টার বেশি ধরা হয় না)।
+-- শুধু শেষ ৮টি শেষ-হওয়া পর্ব নেয়; একই পর্ব আবার পাঠালে আগেরটা বদলে যায় (দুবার গোনা হয় না)।
+create or replace function public.seerah_report(p_period int, p_seconds int) returns void
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  cur int := public.seerah_period_now();
+begin
+  if auth.uid() is null then raise exception 'login required'; end if;
+  perform rate_hit('seerah_report', 30, interval '1 day');
+  if p_period is null or p_period < 0 or p_period >= cur or p_period < cur - 8 then raise exception 'bad period'; end if;
+  if p_seconds is null or p_seconds < 1 or p_seconds > 648000 then raise exception 'bad input'; end if;
+  insert into seerah_listen (user_id, period, seconds) values (auth.uid(), p_period, p_seconds)
+  on conflict (user_id, period) do update set seconds = excluded.seconds, at = now();
+end $$;
+
+-- ড্যাশবোর্ড: প্রতিটি শেষ-হওয়া পর্বের মোট সেকেন্ড, শ্রোতা (≥ ১ ঘণ্টা) ও মোট পাঠানো মানুষ; সঙ্গে সব মিলিয়ে হিসাব
+create or replace function public.admin_seerah_stats() returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  cur int := public.seerah_period_now();
+  e date := public.seerah_epoch();
+begin
+  if not public.is_shop_admin() then raise exception 'not admin'; end if;
+  return jsonb_build_object(
+    'current', cur,
+    'current_start', e + cur * 15,
+    'next_update', e + (cur + 1) * 15,
+    'periods', (select coalesce(jsonb_agg(x order by x.period desc), '[]'::jsonb) from (
+        select g.p as period, e + g.p * 15 as start, e + g.p * 15 + 14 as "end",
+               coalesce(sum(l.seconds), 0)::bigint as seconds,
+               count(l.user_id) filter (where l.seconds >= 3600)::int as listeners,
+               count(l.user_id)::int as people
+        from generate_series(greatest(0, cur - 24), cur - 1) g(p)
+        left join seerah_listen l on l.period = g.p
+        group by g.p) x),
+    'all_seconds', (select coalesce(sum(seconds), 0)::bigint from seerah_listen),
+    'all_listeners', (select count(*)::int from (select user_id from seerah_listen group by user_id having max(seconds) >= 3600) y),
+    'all_people', (select count(distinct user_id)::int from seerah_listen)
+  );
+end $$;
+
+revoke execute on function public.seerah_epoch(), public.seerah_period_now() from public, anon, authenticated;
+revoke execute on function public.seerah_report(int, int), public.admin_seerah_stats() from public, anon;
+grant execute on function public.seerah_report(int, int), public.admin_seerah_stats() to authenticated;

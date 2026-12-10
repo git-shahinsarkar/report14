@@ -88,6 +88,9 @@ import { DeenSync } from './src/screens/deen/sync';
 import Hero from './src/screens/hero/Hero';
 import HeroQr from './src/screens/hero/HeroQr';
 import HeroMosque from './src/screens/hero/HeroMosque';
+import HeroAlarm from './src/screens/hero/HeroAlarm';
+import HeroRules from './src/screens/hero/HeroRules';
+import { AlarmSync } from './src/alarmSync';
 import { HeroSync } from './src/hero/sync';
 
 /** কুরআন, হাদীস ও সীরাহর ভেতরের পাতা (খোলার সময় অ্যানিমেশন) */
@@ -212,6 +215,10 @@ function Screen({ route, shopTab, back }: { route: Route; shopTab: boolean; back
       return <HeroQr />;
     case 'heroMosque':
       return <HeroMosque />;
+    case 'heroAlarm':
+      return <HeroAlarm />;
+    case 'heroRules':
+      return <HeroRules />;
   }
 }
 
@@ -374,6 +381,8 @@ function Main() {
       <DeenSync />
       {/* ফজরের হিরো: সার্ভারে সারাংশ পাঠানো ও ঘুম/ফজরের নোটিফিকেশন */}
       <HeroSync />
+      {/* ফজর অ্যালার্ম ও জামাতের রিমাইন্ডার */}
+      <AlarmSync />
       <UpdatePrompt />
       <LastCrash />
     </NavCtx.Provider>
