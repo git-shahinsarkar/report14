@@ -12,6 +12,7 @@ import { readList, useDeenPrefs } from '../../deen/prefs';
 import { EncHadith, EncItem, encList, encOne, markAdded, SavedHadith } from '../../deen/hadith';
 import { GradeBadge } from './Hadith';
 import { useReportAdd } from './parts';
+import { useReadTimer } from '../../hero/timer';
 
 /** সংরক্ষণ ও রিপোর্টের সাধারণ কাজ */
 export function useHadithActions() {
@@ -49,6 +50,8 @@ export function HadithRead({ id }: { id: string }) {
   const [prefs] = useDeenPrefs();
   const { isSaved, toggleSave, addToReport, setPrefs, doc } = useHadithActions();
   const [h, setH] = useState<EncHadith | null>(null);
+  // হাদীস পড়ার সময় (ফজরের হিরো)
+  const readPoke = useReadTimer('h', !!h);
   const [err, setErr] = useState(false);
   const [tab, setTab] = useState<'e' | 'l' | 'a' | 'r'>('e');
   const [related, setRelated] = useState<EncItem[] | null>(null);
@@ -112,7 +115,7 @@ export function HadithRead({ id }: { id: string }) {
           <ActivityIndicator color={C.blue} />
         </View>
       ) : (
-        <ScrollView contentContainerStyle={{ padding: 14, gap: 12, paddingBottom: 120 + insets.bottom }} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={{ padding: 14, gap: 12, paddingBottom: 120 + insets.bottom }} keyboardShouldPersistTaps="handled" onScroll={readPoke} onTouchStart={readPoke} scrollEventThrottle={300}>
           <View style={st.card}>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
               <GradeBadge grade={h.grade} />

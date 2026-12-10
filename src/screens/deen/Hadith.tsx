@@ -12,6 +12,7 @@ import { readList, useDeenPrefs } from '../../deen/prefs';
 import { bookRead, EncCat, EncHadith, encOne, encRoots, encToday, SavedHadith } from '../../deen/hadith';
 import { BOOKS } from '../../deen/hadithBooks';
 import { DeenTitle, FadeSwap, PentaNum, pentPoints, RoundBtn, useStreak } from './parts';
+import { useCardTimer } from '../../hero/timer';
 
 const TOPIC_ICONS: IconName[] = ['star', 'namaz', 'heart', 'home', 'megaphone', 'moon', 'book', 'users', 'shield', 'sparkle'];
 const SIX = ['bukhari', 'muslim', 'abudawud', 'tirmidhi', 'nasai', 'ibnmajah', 'malik'];
@@ -40,6 +41,7 @@ export default function Hadith() {
   const today = dateKey(new Date());
   const [roots, setRoots] = useState<EncCat[] | null>(null);
   const [todayH, setTodayH] = useState<EncHadith | null>(null);
+  const todayTimer = useCardTimer('h', !!todayH);
   const [todayErr, setTodayErr] = useState(false);
   const [q, setQ] = useState('');
   const [allTopics, setAllTopics] = useState(false);
@@ -78,7 +80,7 @@ export default function Hadith() {
     <View style={s.screen}>
       <MainHeader />
       <Rise>
-        <ScrollView contentContainerStyle={[s.body, { gap: 14, paddingBottom: tabSpace + 24 }]} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={[s.body, { gap: 14, paddingBottom: tabSpace + 24 }]} keyboardShouldPersistTaps="handled" onLayout={todayTimer.list} onScroll={todayTimer.onScroll} scrollEventThrottle={200}>
           <DeenTitle kind="hadith" title={t('হাদীস', 'Hadith')} sub={t('নবীজির (সা.) বাণী — প্রতিদিন একটি', 'Sayings of the Prophet (PBUH) — one every day')} right={<RoundBtn icon="bookmark" label={t('সংরক্ষিত হাদীস', 'Saved hadith')} onPress={() => nav.go({ name: 'hadithSaved' })} />} />
 
           <View style={st.search}>
@@ -86,8 +88,8 @@ export default function Hadith() {
             <TextInput value={q} onChangeText={setQ} placeholder={t('বিষয় খুঁজুন: নামাজ, আখলাক…', 'Find a topic: prayer, manners…')} placeholderTextColor={C.faint} style={st.searchInput} accessibilityLabel={t('হাদীসের বিষয় খুঁজুন', 'Search hadith topics')} />
           </View>
 
-          {/* আজকের হাদীস */}
-          <View style={st.hero}>
+          {/* আজকের হাদীস — পর্দায় থাকলে হাদীস পড়ার সময় গোনা হয় (ফজরের হিরো) */}
+          <View style={st.hero} onLayout={todayTimer.card} onTouchStart={todayTimer.poke}>
             <Svg width={170} height={170} style={st.heroArt}>
               <Polygon points={pentPoints(85, 92, 78)} fill="none" stroke={C.navy2} strokeWidth={16} />
             </Svg>

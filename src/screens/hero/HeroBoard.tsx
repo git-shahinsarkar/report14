@@ -1,0 +1,311 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, Image, StyleSheet, Text, View } from 'react-native';
+import { bn, longDate } from '../../bn';
+import { Icon } from '../../icons';
+import { useToast } from '../../ui';
+import { Board, board, Campaign, campaigns, errText, HeroOffline, joinCampaign } from '../../hero/api';
+import type { HeroData } from './Hero';
+import { Bar, D, GhostBtn, Glass, GoldBtn, hs, MiniRing, Orb, Seg } from './parts';
+
+type Scope = Board['scope'];
+type Period = Board['period'];
+const cache = new Map<string, Board>();
+
+export function BoardTab({ H }: { H: HeroData }) {
+  const [scope, setScope] = useState<Scope>('unit');
+  const [period, setPeriod] = useState<Period>('week');
+  const key = scope + ':' + period;
+  const [data, setData] = useState<Board | null>(cache.get(key) ?? null);
+  const [err, setErr] = useState('');
+  const [loading, setLoading] = useState(false);
+  const owner = H.log?.owner || undefined;
+
+  const load = useCallback(() => {
+    setLoading(true);
+    setErr('');
+    setData(cache.get(key) ?? null);
+    board(scope, period, owner)
+      .then((b) => {
+        cache.set(key, b);
+        setData(b);
+      })
+      .catch((e) => setErr(errText(e)))
+      .finally(() => setLoading(false));
+  }, [key, scope, period, owner]);
+  useEffect(load, [load]);
+
+  return (
+    <>
+      <Seg
+        small
+        items={[
+          { id: 'unit', label: 'আমার ইউনিট' },
+          { id: 'org', label: 'পুরো সংগঠন' },
+          { id: 'all', label: 'সারা দেশ' },
+        ]}
+        value={scope}
+        onChange={setScope}
+      />
+      <Seg
+        small
+        items={[
+          { id: 'week', label: 'এই সপ্তাহ' },
+          { id: 'month', label: 'এই মাস' },
+          { id: 'all', label: 'সর্বকালের' },
+        ]}
+        value={period}
+        onChange={setPeriod}
+      />
+      {err && !data ? (
+        <Glass>
+          <Text style={hs.h3}>লিডারবোর্ড আনা যায়নি</Text>
+          <Text style={hs.small}>{err}</Text>
+          <GhostBtn title="আবার চেষ্টা" icon="refresh" onPress={load} />
+        </Glass>
+      ) : !data ? (
+        <ActivityIndicator color={D.gold} style={{ marginTop: 24 }} />
+      ) : data.none ? (
+        <Glass>
+          <Orb icon="tree" size={46} />
+          <Text style={hs.h2}>কাঠামোর সাথে যুক্ত নন</Text>
+          <Text style={hs.p}>দায়িত্বশীলের সাংগঠনিক কাঠামোতে যুক্ত হলে এখানে নিজের ইউনিট ও সংগঠনের লিডারবোর্ড আর দলের ফজরের হার দেখাবে।</Text>
+          <GhostBtn title="সারা দেশের লিডারবোর্ড দেখুন" icon="globe" onPress={() => setScope('all')} />
+        </Glass>
+      ) : (
+        <>
+          {data.team ? <TeamCard b={data} /> : null}
+          <MyRank b={data} />
+          <TopList b={data} />
+          <Text style={[hs.small, { textAlign: 'center', paddingHorizontal: 8 }]}>
+            ক্রম: আগে সফল দিন, তারপর পয়েন্ট · সাপ্তাহিক বোর্ড প্রতি শনিবার নতুন · আসল নাম কোথাও দেখায় না; নিজের নাম লুকাতে “অগ্রগতি” ট্যাবে যান
+          </Text>
+          {loading ? <ActivityIndicator color={D.gold} /> : null}
+        </>
+      )}
+    </>
+  );
+}
+
+function TeamCard({ b }: { b: Board }) {
+  const t = b.team!;
+  const possible = Math.max(1, t.members * t.days_gone);
+  const pct = Math.min(1, t.fajr_week / possible);
+  return (
+    <Glass glow={pct >= 0.7}>
+      <View style={hs.row}>
+        <MiniRing pct={pct} size={78} color={pct >= 0.7 ? D.green : D.gold}>
+          <Text style={[hs.h2, { fontSize: 18 }]}>{bn(Math.round(pct * 100))}%</Text>
+        </MiniRing>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={hs.label}>দলের চ্যালেঞ্জ · এই সপ্তাহ</Text>
+          <Text style={hs.h2}>{t.whole ? 'পুরো সংগঠনের ফজর' : 'ইউনিটের ফজর'}</Text>
+          <Text style={hs.small}>
+            আজ ভোরে জেগেছেন {bn(t.fajr_today)}/{bn(t.members)} জন · সপ্তাহে {bn(t.fajr_week)}টি ফজর
+          </Text>
+        </View>
+      </View>
+      <Bar pct={pct} color={pct >= 0.7 ? D.green : D.gold} height={8} />
+      <Text style={hs.small}>{pct >= 0.7 ? 'মাশাআল্লাহ! দল ৭০%-এর ওপরে।' : 'লক্ষ্য ৭০% — সাথীদের ভোরে জাগিয়ে দিন।'}</Text>
+    </Glass>
+  );
+}
+
+function MyRank({ b }: { b: Board }) {
+  const r = b.me.rank;
+  const top = r && b.n ? Math.max(1, Math.ceil((r / b.n) * 100)) : null;
+  return (
+    <Glass style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+      <View style={st.myRank}>
+        <Text style={st.myRankText} adjustsFontSizeToFit numberOfLines={1}>{r ? '#' + bn(r) : '—'}</Text>
+      </View>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={hs.label}>আমার অবস্থান</Text>
+        <Text style={hs.h3}>{r ? (top! <= 50 ? 'শীর্ষ ' + bn(top!) + '%-এ আছেন' : bn(b.n) + ' জনের মধ্যে ' + bn(r)) : 'এখনো তালিকায় নেই'}</Text>
+        <Text style={hs.small}>
+          {bn(b.me.days)} সফল দিন · {bn(b.me.pts)} পয়েন্ট · মোট {bn(b.n)} জন
+        </Text>
+      </View>
+    </Glass>
+  );
+}
+
+const MEDAL = ['#F4C95DFE', '#D7DDE8FE', '#E3A37AFE'];
+
+function TopList({ b }: { b: Board }) {
+  if (!b.top.length) {
+    return (
+      <Glass>
+        <Text style={hs.h3}>এখনো কেউ নেই</Text>
+        <Text style={hs.small}>প্রথম হিরো হয়ে যান — আজকের সফল দিন দিয়েই শুরু।</Text>
+      </Glass>
+    );
+  }
+  const podium = b.top.length >= 3 ? [b.top[1], b.top[0], b.top[2]] : [];
+  const rest = b.top.length >= 3 ? b.top.slice(3) : b.top;
+  return (
+    <Glass>
+      {podium.length ? (
+        <View style={st.podium}>
+          {podium.map((p) => {
+            const h = p.r === 1 ? 118 : p.r === 2 ? 96 : 84;
+            return (
+              <View key={p.r} style={{ flex: 1, alignItems: 'center', gap: 6 }}>
+                <Icon name={p.r === 1 ? 'crown' : 'medal'} size={p.r === 1 ? 26 : 20} width={2} color={MEDAL[p.r - 1]} />
+                <Text style={[st.podName, p.me && { color: D.gold }]} numberOfLines={2}>{p.a}</Text>
+                <View style={[st.podBar, { height: h, borderColor: MEDAL[p.r - 1] }]}>
+                  <Text style={[st.podRank, { color: MEDAL[p.r - 1] }]}>{bn(p.r)}</Text>
+                  <Text style={st.podPts}>{bn(p.days)} দিন</Text>
+                  <Text style={st.podPts}>{bn(p.pts)}</Text>
+                </View>
+              </View>
+            );
+          })}
+        </View>
+      ) : null}
+      {rest.map((p, i) => (
+        <View key={p.r} style={[st.row, p.me && st.rowMe, i === rest.length - 1 && { borderBottomWidth: 0 }]}>
+          <Text style={st.rank}>{bn(p.r)}</Text>
+          <Text style={[hs.h3, { flex: 1 }, p.me && { color: D.gold }]} numberOfLines={1}>
+            {p.a}
+            {p.me ? ' (আমি)' : ''}
+          </Text>
+          <Text style={hs.small}>{bn(p.days)} দিন</Text>
+          <Text style={[hs.h3, { minWidth: 54, textAlign: 'right' }]}>{bn(p.pts)}</Text>
+        </View>
+      ))}
+    </Glass>
+  );
+}
+
+// ---------------- ক্যাম্পেইন ----------------
+const KIND: Record<Campaign['kind'], string> = { fajr: 'ফজরের দিন', days: 'সফল দিন', points: 'পয়েন্ট' };
+
+export function CampaignTab({ H }: { H: HeroData }) {
+  const toast = useToast();
+  const [list, setList] = useState<Campaign[] | null>(null);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState('');
+  const load = useCallback(() => {
+    setErr('');
+    campaigns()
+      .then(setList)
+      .catch((e) => {
+        setErr(errText(e));
+        if (e instanceof HeroOffline) setList([]);
+      });
+  }, []);
+  useEffect(load, [load]);
+
+  const join = async (c: Campaign) => {
+    setBusy(c.id);
+    try {
+      await joinCampaign(c.id);
+      toast('অংশ নিয়েছেন — শুভকামনা!');
+      load();
+    } catch (e) {
+      toast(errText(e));
+    } finally {
+      setBusy('');
+    }
+  };
+
+  if (err && !list?.length)
+    return (
+      <Glass>
+        <Text style={hs.h3}>ক্যাম্পেইন আনা যায়নি</Text>
+        <Text style={hs.small}>{err}</Text>
+        <GhostBtn title="আবার চেষ্টা" icon="refresh" onPress={load} />
+      </Glass>
+    );
+  if (!list) return <ActivityIndicator color={D.gold} style={{ marginTop: 24 }} />;
+  if (!list.length)
+    return (
+      <Glass>
+        <Orb icon="gift" size={46} />
+        <Text style={hs.h2}>এখন কোনো ক্যাম্পেইন নেই</Text>
+        <Text style={hs.p}>রমজান, শীতের ফজর বা বিশেষ মৌসুমে ক্যাম্পেইন এখানে আসবে। ততদিন প্রতিদিনের সফল দিন জমাতে থাকুন।</Text>
+      </Glass>
+    );
+  const today = H.today;
+  return (
+    <>
+      {list.map((c) => {
+        const status = c.starts > today ? 'soon' : c.ends < today ? 'over' : 'live';
+        const pct = Math.min(1, c.progress / Math.max(1, c.target));
+        return (
+          <Glass key={c.id} glow={c.won}>
+            {c.image ? <Image source={{ uri: c.image }} style={st.cover} resizeMode="cover" accessibilityIgnoresInvertColors /> : null}
+            <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+              <Text style={[st.badge, status === 'live' ? { backgroundColor: D.green } : status === 'soon' ? { backgroundColor: D.amber } : null]}>
+                {status === 'live' ? 'চলছে' : status === 'soon' ? 'শীঘ্রই' : 'শেষ'}
+              </Text>
+              <Text style={hs.small}>
+                {longDate(c.starts)} – {longDate(c.ends)}
+              </Text>
+            </View>
+            <Text style={hs.h2}>{c.title}</Text>
+            {c.body ? <Text style={hs.p}>{c.body}</Text> : null}
+            <View style={st.target}>
+              <Icon name="target" size={16} width={2.2} color={D.gold} />
+              <Text style={[hs.small, { flex: 1, color: D.sub }]}>
+                লক্ষ্য: {bn(c.target)} {KIND[c.kind]}
+                {c.prize ? ' · পুরস্কার: ' + c.prize : ''}
+              </Text>
+            </View>
+            {c.joined ? (
+              <View style={{ gap: 6 }}>
+                <View style={[hs.row, { justifyContent: 'space-between' }]}>
+                  <Text style={hs.h3}>আমার অগ্রগতি</Text>
+                  <Text style={[hs.h3, { color: pct >= 1 ? D.green : D.gold }]}>
+                    {bn(c.progress)}/{bn(c.target)}
+                  </Text>
+                </View>
+                <Bar pct={pct} color={pct >= 1 ? D.green : D.gold} height={8} />
+                {pct >= 1 ? <Text style={[hs.small, { color: D.green }]}>লক্ষ্য পূরণ — পুরস্কারের লটারিতে আছেন।</Text> : null}
+              </View>
+            ) : status !== 'over' ? (
+              <GoldBtn title="অংশ নিন" icon="flag" onPress={() => join(c)} loading={busy === c.id} />
+            ) : null}
+            {c.won ? (
+              <View style={st.won}>
+                <Icon name="crown" size={20} width={2} color={D.night} />
+                <Text style={[hs.h3, { color: D.night, flex: 1 }]}>অভিনন্দন! আপনি বিজয়ী — যোগাযোগ করা হবে।</Text>
+              </View>
+            ) : null}
+            {c.top.length ? (
+              <View style={{ gap: 4 }}>
+                <Text style={hs.label}>শীর্ষে · {bn(c.members)} জন অংশ নিয়েছেন</Text>
+                {c.top.map((t, i) => (
+                  <View key={i} style={hs.row}>
+                    <Text style={[st.rank, { width: 22 }]}>{bn(i + 1)}</Text>
+                    <Text style={[hs.p, { flex: 1, color: D.ink }]} numberOfLines={1}>{t.a}</Text>
+                    <Text style={hs.small}>{bn(t.v)}</Text>
+                  </View>
+                ))}
+              </View>
+            ) : null}
+            {c.winners.length ? <Text style={hs.small}>বিজয়ী: {c.winners.join(', ')}</Text> : null}
+          </Glass>
+        );
+      })}
+      <Text style={[hs.small, { textAlign: 'center' }]}>অংশ নিতে কোনো টাকা লাগে না। লক্ষ্য পূরণকারীদের মধ্য থেকে লটারিতে বিজয়ী বাছাই হয়।</Text>
+    </>
+  );
+}
+
+const st = StyleSheet.create({
+  myRank: { width: 68, height: 68, borderRadius: 22, backgroundColor: D.goldSoft, borderWidth: 1, borderColor: 'rgba(244,201,93,0.4)', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
+  myRankText: { fontFamily: hs.h1.fontFamily, fontSize: 24, color: D.gold },
+  podium: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingBottom: 6 },
+  podName: { fontFamily: hs.h3.fontFamily, fontSize: 13, color: D.ink, textAlign: 'center', lineHeight: 18, minHeight: 36 },
+  podBar: { width: '100%', borderTopLeftRadius: 16, borderTopRightRadius: 16, borderWidth: 1, borderBottomWidth: 0, backgroundColor: 'rgba(255,255,255,0.06)', alignItems: 'center', paddingTop: 8, gap: 2 },
+  podRank: { fontFamily: hs.h1.fontFamily, fontSize: 26, lineHeight: 32 },
+  podPts: { fontFamily: hs.small.fontFamily, fontSize: 11.5, color: D.sub },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: D.line, paddingHorizontal: 4 },
+  rowMe: { backgroundColor: D.goldSoft, borderRadius: 12 },
+  rank: { fontFamily: hs.h3.fontFamily, fontSize: 15, color: D.mute, width: 26, textAlign: 'center' },
+  cover: { width: '100%', height: 140, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.05)' },
+  badge: { fontFamily: hs.h3.fontFamily, fontSize: 12, color: D.night, backgroundColor: D.mute, paddingHorizontal: 9, paddingVertical: 2, borderRadius: 9, overflow: 'hidden' },
+  target: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(255,255,255,0.05)', borderRadius: 12, padding: 10 },
+  won: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: D.gold, borderRadius: 14, padding: 12 },
+});

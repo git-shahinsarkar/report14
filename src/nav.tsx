@@ -65,7 +65,13 @@ export type Route =
   | { name: 'hadithBook'; book: string; section?: number }
   | { name: 'hadithSaved' }
   | { name: 'seerah' }
-  | { name: 'seerahPlayer' };
+  | { name: 'seerahPlayer' }
+  // রিজালুল ফজর • ফজরের হিরো
+  | { name: 'hero'; tab?: HeroTab }
+  | { name: 'heroQr' }
+  | { name: 'heroMosque' };
+
+export type HeroTab = 'today' | 'progress' | 'board' | 'campaign';
 
 export type Nav = {
   /** নতুন স্ক্রিন খোলে (পেছনে ফেরা যায়) */
@@ -78,6 +84,10 @@ export type Nav = {
 
 export const NavCtx = createContext<Nav>({ go: () => {}, back: () => {}, replace: () => {} });
 export const useNav = () => useContext(NavCtx);
+
+/** এই পাতাটি এখন পর্দার ওপরে কি না (পেছনের পাতাগুলো লুকিয়ে থাকে, কিন্তু মাউন্ট থাকে) */
+export const ActiveCtx = createContext(true);
+export const useActive = () => useContext(ActiveCtx);
 
 /** নিচের মেনুর স্ক্রিন। দূর থেকে শপ চালু হলে "পরিকল্পনা"-র জায়গায় "শপ" বসে (সার্ভারের app_config থেকে) */
 export const tabNames = (shop: boolean) => (shop ? ['home', 'month', 'shop', 'profile'] : ['home', 'month', 'plan', 'profile']).concat(['quran', 'hadith', 'seerah']);

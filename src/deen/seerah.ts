@@ -62,17 +62,26 @@ export const download = (e: Episode) => downloadAudio(e.url, 'seerah', e.id + '.
 export const removeDownload = (e: Episode) => removeAudio('seerah', e.id + '.mp3');
 
 // ---- শোনার হিসাব: কোন পর্ব কোথায় থেমেছে, শেষ হয়েছে কি না, প্রতিদিন কত সেকেন্ড ----
-export type ListenLog = { pos: Record<string, number>; done: string[]; days: Record<string, number>; total: number; last: string };
+/** at: কোন পর্ব কোন তারিখে শুনে শেষ হলো (ফজরের হিরোর পয়েন্টে লাগে; হাতে "শেষ" চিহ্ন দিলে আসে না) */
+export type ListenLog = { pos: Record<string, number>; done: string[]; days: Record<string, number>; total: number; last: string; at: Record<string, string> };
 let log: ListenLog | null = null;
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
+const listeners = new Set<() => void>();
+/** শোনার হিসাব বদলালে জানায় (কয়েক সেকেন্ড পরপর, জমা হওয়ার সময়) */
+export function onListen(cb: () => void): () => void {
+  listeners.add(cb);
+  return () => {
+    listeners.delete(cb);
+  };
+}
 
 export async function listenLog(): Promise<ListenLog> {
   if (log) return log;
   try {
     const j = JSON.parse((await AsyncStorage.getItem(LISTEN_KEY)) ?? '{}');
-    log = { pos: j.pos ?? {}, done: Array.isArray(j.done) ? j.done : [], days: j.days ?? {}, total: Number(j.total) || 0, last: typeof j.last === 'string' ? j.last : '' };
+    log = { pos: j.pos ?? {}, done: Array.isArray(j.done) ? j.done : [], days: j.days ?? {}, total: Number(j.total) || 0, last: typeof j.last === 'string' ? j.last : '', at: j.at && typeof j.at === 'object' ? j.at : {} };
   } catch {
-    log = { pos: {}, done: [], days: {}, total: 0, last: '' };
+    log = { pos: {}, done: [], days: {}, total: 0, last: '', at: {} };
   }
   return log;
 }
@@ -82,6 +91,7 @@ function persist() {
   saveTimer = setTimeout(() => {
     saveTimer = null;
     if (log) AsyncStorage.setItem(LISTEN_KEY, JSON.stringify(log)).catch(() => {});
+    listeners.forEach((f) => f());
   }, 4000);
 }
 
@@ -92,7 +102,11 @@ export async function addListen(id: string, seconds: number, pos: number, durati
   l.days[date] = (l.days[date] ?? 0) + seconds;
   l.pos[id] = pos;
   l.last = id;
-  if (duration > 0 && pos >= duration - 20 && !l.done.includes(id)) l.done.push(id);
+  if (duration > 0 && pos >= duration - 20 && !l.done.includes(id)) {
+    l.done.push(id);
+    // শুনে শেষ করার তারিখ (আগে কখনো শেষ না হয়ে থাকলে)
+    if (!l.at[id]) l.at[id] = date;
+  }
   // পুরনো দিনের হিসাব ছেঁটে রাখা
   const keys = Object.keys(l.days);
   if (keys.length > 120) for (const k of keys.sort().slice(0, keys.length - 120)) delete l.days[k];

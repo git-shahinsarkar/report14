@@ -15,6 +15,7 @@ import { ayahOfDay, ayahTrack, chapterCached, juzRange, loadChapter } from '../.
 import { SURAHS } from '../../deen/quranMeta';
 import { MiniPlayer, PentaNum, RoundBtn, DeenTitle, useMiniBottom } from './parts';
 import { QuranSettings } from './QuranSettings';
+import { useCardTimer } from '../../hero/timer';
 
 type Bm = { s: number; a: number; at: string };
 type Tab = 's' | 'p' | 'b';
@@ -40,6 +41,8 @@ export default function Quran() {
   const [tab, setTab] = useState<Tab>('s');
   const [q, setQ] = useState('');
   const [aod, setAod] = useState<{ ar: string; tr: string } | null>(null);
+  // আজকের আয়াত পর্দায় থাকলে কুরআন পড়ার সময় (ফজরের হিরো)
+  const aodTimer = useCardTimer('q', !!aod, 16);
   const reciter = RECITERS.find((r) => r.id === prefs.reciter) ?? RECITERS[0];
 
   useEffect(() => setAutoDownload(prefs.auto), [prefs.auto]);
@@ -135,7 +138,8 @@ export default function Quran() {
       </View>
 
       <SectionHead title={t('আজকের আয়াত', 'Ayah of the day')} />
-      <View style={[st.card, { gap: 10 }]}>
+      {/* এই কার্ড পর্দায় থাকলে কুরআন পড়ার সময় গোনা হয় (ফজরের হিরো) */}
+      <View style={[st.card, { gap: 10 }]} onLayout={aodTimer.card} onTouchStart={aodTimer.poke}>
         {aod ? (
           <>
             <Text style={[st.ar, { fontFamily: font.family, textAlign: 'center', fontSize: (prefs.size + 2) * font.scale, lineHeight: (prefs.size + 2) * font.scale * 1.9 }]}>{aod.ar}</Text>
@@ -238,6 +242,9 @@ export default function Quran() {
           keyExtractor={(x) => x.k}
           renderItem={renderItem}
           ListHeaderComponent={header}
+          onLayout={aodTimer.list}
+          onScroll={aodTimer.onScroll}
+          scrollEventThrottle={200}
           ListEmptyComponent={
             <Animated.View style={rowAnim}>
               <Text style={[s.muted, { padding: 18, textAlign: 'center' }]}>

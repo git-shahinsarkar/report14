@@ -7,6 +7,7 @@ import { DRIVE_REFRESH_KEY, DRIVE_TOKEN_KEY, supabase } from './auth';
 import { reloadOrg } from './org';
 import { cleanBackup } from './safe';
 import { secureDelete, secureGet, secureSet } from './secure';
+import { holdHero, reloadHero } from './hero/store';
 
 /**
  * Google Drive ব্যাকআপ: ব্যবহারকারীর নিজের Drive-এর লুকানো "অ্যাপের ফোল্ডারে" একটিই ফাইল।
@@ -207,7 +208,13 @@ export async function restoreNow(): Promise<boolean> {
       /* ছবি ছাড়াই */
     }
   }
-  for (let i = 0; i < entries.length; i += 200) await AsyncStorage.multiSet(entries.slice(i, i + 200));
+  // ফজরের হিরোর ফোনে-রাখা হিসাব যেন রিস্টোরের ওপর পুরনোটা লিখে না ফেলে
+  holdHero();
+  try {
+    for (let i = 0; i < entries.length; i += 200) await AsyncStorage.multiSet(entries.slice(i, i + 200));
+  } finally {
+    await reloadHero().catch(() => {});
+  }
   await AsyncStorage.setItem(LAST_KEY, String(Date.now()));
   // সার্ভার থেকে সব সিগনেচার আবার মিলিয়ে নেওয়ার চিহ্ন (লগইন থাকলে পরের মিলে সব সিগনেচার ও সিগনেচারদাতা ফেরে)
   await AsyncStorage.setItem(RESYNC_SIGNS, '1').catch(() => {});

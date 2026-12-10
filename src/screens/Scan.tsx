@@ -8,11 +8,14 @@ import { useNav } from '../nav';
 import { decodePayload, useIdentity, useSigns } from '../sign';
 import { F } from '../theme';
 import { Btn, useSaved } from '../ui';
+import { errText, fetchMe, isMosqueCode, isPalCode, scanMosque, scanPal, whyText } from '../hero/api';
+import { markAwake } from '../hero/actions';
 
 /**
- * QR স্ক্যান। দুই রকম QR ধরে:
+ * QR স্ক্যান। চার রকম QR ধরে:
  *  - জনশক্তির অনুরোধ-QR → সিগনেচার দেওয়ার পাতায় নিয়ে যায় (দায়িত্বশীলের ফোনে)
  *  - দায়িত্বশীলের সিগনেচার-QR → নিজের রিপোর্টে সিগনেচার বসায় (জনশক্তির ফোনে)
+ *  - ফজর সাথীর QR (RF1:) ও মসজিদের QR (RFM:) → সার্ভার যাচাই করে পয়েন্ট দেয় (ফজরের হিরো)
  * পুরো পর্দা জুড়ে ক্যামেরা, মাঝে কোনা-আঁকা ফ্রেম, ওঠানামা করা স্ক্যান-রেখা, টর্চ, আর পেলে কম্পন ও সবুজ টিক।
  */
 const SIZE = Math.min(270, Dimensions.get('window').width - 90);
@@ -66,8 +69,7 @@ export default function Scan() {
   };
 
   const onScan = async (text: string) => {
-    if (done.current || !ready || !code) return;
-    const p = decodePayload(text);
+    if (done.current) return;
     const bad = (t: string) => {
       // একই ভুল QR বারবার ধরলে বারবার কাঁপে না
       if (lastBad.current === text) return;
@@ -75,6 +77,35 @@ export default function Scan() {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
       say(t);
     };
+    // ফজরের হিরো: সাথী বা মসজিদের QR
+    if (isPalCode(text) || isMosqueCode(text)) {
+      if (lastBad.current === text) return;
+      done.current = true;
+      say('যাচাই হচ্ছে…');
+      try {
+        const pal = isPalCode(text);
+        const r = pal ? await scanPal(text) : await scanMosque(text);
+        if (!r.ok) {
+          done.current = false;
+          return bad(whyText(r.why));
+        }
+        success();
+        markAwake();
+        fetchMe().catch(() => {});
+        const msg = pal ? 'ফজর সাথী' + (r.alias ? ' “' + r.alias + '”' : '') + ' · আপনি +' + (r.mine ?? 0) + ', সাথী +' + (r.theirs ?? 10) : (r.name ?? 'মসজিদ') + ' · +' + (r.mine ?? 10);
+        say(msg.replace(/[0-9]/g, (d) => '০১২৩৪৫৬৭৮৯'[Number(d)]));
+        setTimeout(() => {
+          flash(pal ? 'ফজর সাথী যুক্ত হয়েছে' : 'মসজিদে চেক-ইন হয়েছে');
+          nav.back();
+        }, 1600);
+      } catch (e) {
+        done.current = false;
+        bad(errText(e));
+      }
+      return;
+    }
+    if (!ready || !code) return;
+    const p = decodePayload(text);
     if (!p) return bad('এটি এই অ্যাপের QR নয়।');
     if (p.t === 'rq') {
       if (p.c === code) return bad('এটি আপনার নিজের QR। দায়িত্বশীলকে তাঁর ফোন দিয়ে স্ক্যান করতে বলুন।');
@@ -135,7 +166,7 @@ export default function Scan() {
             </View>
             <View style={[st.shade, { flex: 1.25, alignItems: 'center', paddingTop: 26, gap: 6 }]}>
               <Text style={st.hint}>{found ? 'পাওয়া গেছে!' : 'QR কোডটি ফ্রেমের ভেতরে ধরুন'}</Text>
-              <Text style={st.hintSub}>{found ? 'একটু অপেক্ষা করুন…' : 'সিগনেচারের অনুরোধ বা দায়িত্বশীলের সিগনেচার-QR'}</Text>
+              <Text style={st.hintSub}>{found ? 'একটু অপেক্ষা করুন…' : 'সিগনেচারের QR, ফজর সাথী বা মসজিদের QR'}</Text>
             </View>
           </View>
 

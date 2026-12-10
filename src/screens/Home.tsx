@@ -1,8 +1,7 @@
 import React, { useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import Svg, { Circle } from 'react-native-svg';
 import { addDays, bn, dateKey, longDate, monthTitle, parseDate, WEEK_SHORT, weekCol } from '../bn';
-import { dayStatus, filledCount, SLOT_COUNT } from '../calc';
+import { dayStatus } from '../calc';
 import { gaps, progressOf } from '../progress';
 import { DualBar, Ring } from './Progress';
 import { usePending } from '../cloud';
@@ -13,10 +12,8 @@ import { planKey, useDoc, useMonth, useStore } from '../store';
 import { C, F } from '../theme';
 import { UpdateCard } from '../update';
 import { Btn, Card, Rise, s, useTabSpace } from '../ui';
+import { HeroCard } from './hero/HeroCard';
 import { MainHeader } from '../mainHeader';
-
-const R = 38;
-const LEN = 2 * Math.PI * R;
 
 export default function Home() {
   const nav = useNav();
@@ -34,7 +31,6 @@ export default function Home() {
   const planDoc = useDoc(planKey(ym));
   const plan = useMemo(() => planDoc ?? {}, [planDoc]);
 
-  const filled = filledCount(days?.[today]);
   const prog = useMemo(() => progressOf(ym, days ?? {}, plan, today), [ym, days, plan, today]);
   const weak = gaps(prog);
   // দুর্বলগুলো আগে, তারপর বাকি লক্ষ্যগুলো — মোট ৪টি
@@ -47,29 +43,8 @@ export default function Home() {
       <ScrollView contentContainerStyle={[s.body, { paddingBottom: tabSpace }]}>
         <UpdateCard compact />
         <InboxAlert pending={pending} onPress={() => nav.go({ name: 'inbox' })} />
-        <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
-          <View accessible accessibilityLabel={bn(SLOT_COUNT) + 'টির মধ্যে ' + bn(filled) + 'টি ঘর পূরণ'}>
-            <Svg width={92} height={92} viewBox="0 0 92 92">
-              <Circle cx={46} cy={46} r={R} stroke={C.sky100} strokeWidth={9} fill="none" />
-              <Circle
-                cx={46} cy={46} r={R} stroke={C.sky} strokeWidth={9} fill="none" strokeLinecap="round"
-                strokeDasharray={`${(LEN * filled) / SLOT_COUNT} ${LEN}`} transform="rotate(-90 46 46)"
-              />
-            </Svg>
-            <View style={st.ringText}>
-              <Text style={st.ringNum}>{bn(filled)}/{bn(SLOT_COUNT)}</Text>
-            </View>
-          </View>
-          <View style={{ flex: 1, gap: 8 }}>
-            <Text style={s.muted}>আজকের রিপোর্ট</Text>
-            <Text style={st.heroText}>
-              {filled === 0 ? 'আজ এখনো কিছু লেখা হয়নি' : bn(SLOT_COUNT) + 'টি ঘরের ' + bn(filled) + 'টি পূরণ হয়েছে'}
-            </Text>
-            <Pressable onPress={() => nav.go({ name: 'daily', date: today })} accessibilityRole="button" style={st.heroBtn}>
-              <Text style={st.heroBtnText}>{filled === 0 ? 'রিপোর্ট লিখুন' : 'বাকিগুলো লিখুন'}</Text>
-            </Pressable>
-          </View>
-        </Card>
+        {/* রিজালুল ফজর • ফজরের হিরো (আগের "আজকের রিপোর্ট"-এর জায়গায়; রিপোর্ট লেখা নিচের মেনুর + বোতামে) */}
+        <HeroCard />
 
         <View style={{ gap: 10 }}>
           <Text style={st.h2}>এই সপ্তাহ</Text>
@@ -201,11 +176,6 @@ const st = StyleSheet.create({
   alertBadgeText: { fontFamily: F.b6, fontSize: 10.5, color: C.white },
   alertTitle: { fontFamily: F.h6, fontSize: 15, color: C.white },
   alertSub: { fontFamily: F.b4, fontSize: 13, color: C.onNavy },
-  ringText: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
-  ringNum: { fontFamily: F.h7, fontSize: 21, color: C.navy },
-  heroText: { fontFamily: F.h6, fontSize: 18, color: C.navy, lineHeight: 25 },
-  heroBtn: { alignSelf: 'flex-start', height: 44, paddingHorizontal: 18, borderRadius: 12, backgroundColor: C.blue, justifyContent: 'center' },
-  heroBtnText: { fontFamily: F.b6, fontSize: 15, color: C.white },
   h2: { fontFamily: F.h6, fontSize: 17, color: C.navy, lineHeight: 24 },
   weekCell: { flex: 1, alignItems: 'center', gap: 6, minHeight: 64 },
   weekName: { fontFamily: F.b4, fontSize: 12, color: C.muted },

@@ -18,6 +18,7 @@ import { OcrBadge, PentaNum, pentPoints, useReportAdd } from './parts';
 import { QuranSettings, LANG_BN } from './QuranSettings';
 import { DownloadDialog, PronBadge, RepeatDialog, RepeatMode } from './QuranTools';
 import { surahName } from './Quran';
+import { useReadTimer } from '../../hero/timer';
 
 type Bm = { s: number; a: number; at: string };
 type Ayah = { k: string; s: number; v: number; ar: string; tr: string; pr: string };
@@ -44,6 +45,8 @@ export default function QuranRead({ surah, ayah, juz }: { surah: number; ayah?: 
   const parts = useMemo(() => (juz ? juzParts(juz) : [{ s: surah, from: 1, to: SURAHS[surah - 1]?.[5] ?? 1 }]), [juz, surah]);
   const info = SURAHS[surah - 1];
   const [rows, setRows] = useState<Row[] | null>(null);
+  // সূরা/পারার ভেতরে পড়ার সময় (ফজরের হিরো): স্ক্রল বা ছোঁয়া না থাকলে ৪৫ সেকেন্ড পর থামে
+  const readPoke = useReadTimer('q', !!rows);
   const [err, setErr] = useState(false);
   const [settings, setSettings] = useState(false);
   const [dl, setDl] = useState(false);
@@ -404,6 +407,9 @@ export default function QuranRead({ surah, ayah, juz }: { surah: number; ayah?: 
           contentContainerStyle={{ padding: 14, gap: 12, paddingBottom: 140 + insets.bottom }}
           onViewableItemsChanged={onViewable}
           viewabilityConfig={{ itemVisiblePercentThreshold: 60 }}
+          onScroll={readPoke}
+          onTouchStart={readPoke}
+          scrollEventThrottle={300}
           onScrollToIndexFailed={(e) => setTimeout(() => list.current?.scrollToIndex({ index: e.index, animated: false }), 250)}
           initialNumToRender={8}
           maxToRenderPerBatch={8}

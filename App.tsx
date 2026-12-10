@@ -25,7 +25,7 @@ import { Satisfy_400Regular } from '@expo-google-fonts/satisfy/400Regular';
 import { Yellowtail_400Regular } from '@expo-google-fonts/yellowtail/400Regular';
 import { authConfigured, hasSession, supabase } from './src/auth';
 import { syncAutoBackup } from './src/drive';
-import { Nav, NavCtx, Route, tabNames } from './src/nav';
+import { ActiveCtx, Nav, NavCtx, Route, tabNames } from './src/nav';
 import { LockProvider } from './src/lock';
 import { useIdentity } from './src/sign';
 import { useCloudSync } from './src/sync';
@@ -85,6 +85,10 @@ import HadithBook from './src/screens/deen/HadithBook';
 import SeerahScreen from './src/screens/deen/Seerah';
 import SeerahPlayer from './src/screens/deen/SeerahPlayer';
 import { DeenSync } from './src/screens/deen/sync';
+import Hero from './src/screens/hero/Hero';
+import HeroQr from './src/screens/hero/HeroQr';
+import HeroMosque from './src/screens/hero/HeroMosque';
+import { HeroSync } from './src/hero/sync';
 
 /** কুরআন, হাদীস ও সীরাহর ভেতরের পাতা (খোলার সময় অ্যানিমেশন) */
 const DEEN_INNER = new Set<string>(['quranRead', 'hadithTopic', 'hadithRead', 'hadithBook', 'hadithSaved', 'seerahPlayer']);
@@ -202,6 +206,12 @@ function Screen({ route, shopTab, back }: { route: Route; shopTab: boolean; back
       return <SeerahScreen />;
     case 'seerahPlayer':
       return <SeerahPlayer />;
+    case 'hero':
+      return <Hero tab={route.tab} />;
+    case 'heroQr':
+      return <HeroQr />;
+    case 'heroMosque':
+      return <HeroMosque />;
   }
 }
 
@@ -340,6 +350,7 @@ function Main() {
           const active = i === stack.length - 1;
           return (
             <View key={i + ':' + route.name} style={{ flex: 1, display: active ? 'flex' : 'none' }}>
+              <ActiveCtx.Provider value={active}>
               <Boundary where={route.name} onBack={stack.length > 1 ? back : undefined}>
                 {/* কুরআন, হাদীস ও সীরাহর ভেতরের পাতা ডান দিক থেকে আলতো ঢুকে আসে */}
                 {DEEN_INNER.has(route.name) ? (
@@ -350,6 +361,7 @@ function Main() {
                   <Screen route={route} shopTab={remote.shopTab} back={back} />
                 )}
               </Boundary>
+              </ActiveCtx.Provider>
             </View>
           );
         })}
@@ -360,6 +372,8 @@ function Main() {
       <NamazWidgetSync />
       {/* কুরআন/সীরাহর অডিও: অটো ডাউনলোড ও শোনার হিসাব */}
       <DeenSync />
+      {/* ফজরের হিরো: সার্ভারে সারাংশ পাঠানো ও ঘুম/ফজরের নোটিফিকেশন */}
+      <HeroSync />
       <UpdatePrompt />
       <LastCrash />
     </NavCtx.Provider>

@@ -2900,3 +2900,722 @@ insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_typ
 drop policy if exists "seerah audio: admin write" on storage.objects;
 create policy "seerah audio: admin write" on storage.objects for all to authenticated
   using (bucket_id = 'seerah' and public.is_shop_admin()) with check (bucket_id = 'seerah' and public.is_shop_admin());
+
+-- =====================================================================
+-- ---------- ১৬. রিজালুল ফজর • ফজরের হিরো ----------
+-- পয়েন্ট, লিডারবোর্ড, ফজর সাথী (একে অন্যের QR স্ক্যান), মসজিদের QR, লাইভ কাউন্টার, দাওয়াত ও ক্যাম্পেইন।
+-- গোপনীয়তা: রিপোর্টের লেখা কখনো সার্ভারে আসে না — আসে শুধু দিনের মোট পয়েন্ট, দিনটি সফল কি না, ফজর হয়েছে কি না।
+-- লিডারবোর্ডে আসল নাম, ছবি বা কোড নয়; ব্যবহারকারীর বেছে নেওয়া ছদ্মনাম দেখায়, চাইলে পুরোপুরি লুকানো যায়।
+-- ফাঁকি ঠেকাতে: ফোনের পয়েন্টের দিনপ্রতি সীমা আছে, শুধু শেষ ১০ দিনের দিন জমা নেয়; ফজর সাথী ও মসজিদের পয়েন্ট
+-- সার্ভার নিজে দেয় (ফোন পাঠাতে পারে না); সাথীর QR প্রতি ৩০ সেকেন্ডে বদলায়, তাই ছবি তুলে পাঠালে কাজ করে না।
+-- সব টেবিল সরাসরি বন্ধ; কাজ শুধু নিচের ফাংশন দিয়ে।
+-- =====================================================================
+
+-- ঢাকার আজকের তারিখ ও দিনের মিনিট
+create or replace function public.hero_today() returns date
+language sql stable set search_path = public, pg_temp as $$ select (now() at time zone 'Asia/Dhaka')::date $$;
+create or replace function public.hero_minute() returns int
+language sql stable set search_path = public, pg_temp as $$
+  select extract(hour from (now() at time zone 'Asia/Dhaka'))::int * 60 + extract(minute from (now() at time zone 'Asia/Dhaka'))::int
+$$;
+-- সপ্তাহ শনিবার থেকে শুক্রবার
+create or replace function public.hero_wk(d date) returns date
+language sql immutable set search_path = public, pg_temp as $$ select d - ((extract(isodow from d)::int + 1) % 7) $$;
+-- ফজর সাথী ও মসজিদের QR চলে শুধু ভোরে (ঢাকা): ৩:৩০ থেকে ৭:৩০
+create or replace function public.hero_fajr_open() returns boolean
+language sql stable set search_path = public, pg_temp as $$ select public.hero_minute() between 210 and 450 $$;
+-- int-এর ১ বিট গোনা (সপ্তাহের ৭ দিন)
+create or replace function public.hero_bits(x int) returns int
+language sql immutable set search_path = public, pg_temp as $$ select count(*)::int from generate_series(0, 6) i where (x >> i) & 1 = 1 $$;
+create or replace function public.hero_hex(p text) returns text
+language sql immutable set search_path = public, pg_temp as $$ select encode(sha256(convert_to(p, 'UTF8')), 'hex') $$;
+
+create table if not exists public.hero_users (
+  user_id uuid primary key references auth.users on delete cascade,
+  alias text not null check (length(alias) between 2 and 24),
+  show boolean not null default true,
+  ref_code text unique not null check (ref_code ~ '^[A-Z2-9]{6}$'),
+  referred_by uuid references auth.users on delete set null,
+  ref_ok boolean not null default false,
+  refs int not null default 0,
+  ok_days int not null default 0,
+  fajr_days int not null default 0,
+  total int not null default 0,
+  streak int not null default 0,
+  best int not null default 0,
+  pals int not null default 0,
+  flagged boolean not null default false,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists hero_users_total on public.hero_users (total desc);
+
+-- প্রতি সপ্তাহে একজনের একটি সারি: p = ফোনের হিসাবের পয়েন্ট, s = সার্ভারের দেওয়া পয়েন্ট (শনি..শুক্র)
+create table if not exists public.hero_weeks (
+  user_id uuid not null references auth.users on delete cascade,
+  wk date not null,
+  p int[] not null default '{0,0,0,0,0,0,0}',
+  s int[] not null default '{0,0,0,0,0,0,0}',
+  ok int not null default 0 check (ok between 0 and 127),
+  f int not null default 0 check (f between 0 and 127),
+  total int not null default 0,
+  days int not null default 0,
+  updated_at timestamptz not null default now(),
+  primary key (user_id, wk),
+  check (array_length(p, 1) = 7 and array_length(s, 1) = 7)
+);
+create index if not exists hero_weeks_rank on public.hero_weeks (wk, days desc, total desc);
+
+create or replace function public.hero_weeks_sum() returns trigger
+language plpgsql set search_path = public, pg_temp as $$
+begin
+  new.total := (select coalesce(sum(x), 0) from unnest(new.p) x) + (select coalesce(sum(x), 0) from unnest(new.s) x);
+  new.days := public.hero_bits(new.ok);
+  new.updated_at := now();
+  return new;
+end $$;
+drop trigger if exists hero_weeks_sum on public.hero_weeks;
+create trigger hero_weeks_sum before insert or update on public.hero_weeks for each row execute function public.hero_weeks_sum();
+
+-- প্রতিদিনের ভোরের অবস্থা (৩০ দিন পরে মুছে যায়)
+create table if not exists public.hero_fajr (
+  user_id uuid not null references auth.users on delete cascade,
+  d date not null,
+  ci boolean not null default false,
+  got10 boolean not null default false,
+  scans int not null default 0,
+  mosque uuid,
+  primary key (user_id, d)
+);
+create index if not exists hero_fajr_d on public.hero_fajr (d);
+
+-- সাথীর QR বানানোর দৈনিক গোপন বীজ
+create table if not exists public.hero_seed (
+  user_id uuid primary key references auth.users on delete cascade,
+  seed text not null,
+  d date not null
+);
+-- লাইভ কাউন্টার: আজ ফজরে কতজন জেগেছে
+create table if not exists public.hero_live (
+  d date primary key,
+  n int not null default 0
+);
+create table if not exists public.hero_mosques (
+  id uuid primary key default gen_random_uuid(),
+  name text not null check (length(name) between 2 and 80),
+  area text not null default '' check (length(area) <= 80),
+  secret text not null check (secret ~ '^[0-9a-f]{24}$'),
+  created_by uuid references auth.users on delete set null,
+  active boolean not null default true,
+  scans int not null default 0,
+  created_at timestamptz not null default now()
+);
+create index if not exists hero_mosques_by on public.hero_mosques (created_by);
+create table if not exists public.hero_campaigns (
+  id uuid primary key default gen_random_uuid(),
+  title text not null check (length(title) between 2 and 80),
+  body text not null default '' check (length(body) <= 600),
+  kind text not null check (kind in ('fajr', 'days', 'points')),
+  target int not null check (target between 1 and 100000),
+  starts date not null,
+  ends date not null,
+  prize text not null default '' check (length(prize) <= 200),
+  image text check (image is null or public.is_https(image)),
+  active boolean not null default true,
+  created_at timestamptz not null default now(),
+  check (ends >= starts and ends - starts <= 120)
+);
+create table if not exists public.hero_joins (
+  campaign uuid not null references public.hero_campaigns on delete cascade,
+  user_id uuid not null references auth.users on delete cascade,
+  joined_at timestamptz not null default now(),
+  primary key (campaign, user_id)
+);
+create table if not exists public.hero_winners (
+  campaign uuid not null references public.hero_campaigns on delete cascade,
+  user_id uuid not null references auth.users on delete cascade,
+  picked_at timestamptz not null default now(),
+  primary key (campaign, user_id)
+);
+
+alter table public.hero_users enable row level security;
+alter table public.hero_weeks enable row level security;
+alter table public.hero_fajr enable row level security;
+alter table public.hero_seed enable row level security;
+alter table public.hero_live enable row level security;
+alter table public.hero_mosques enable row level security;
+alter table public.hero_campaigns enable row level security;
+alter table public.hero_joins enable row level security;
+alter table public.hero_winners enable row level security;
+revoke all on table public.hero_users, public.hero_weeks, public.hero_fajr, public.hero_seed, public.hero_live,
+  public.hero_mosques, public.hero_campaigns, public.hero_joins, public.hero_winners from public, anon, authenticated;
+
+-- ৬ অক্ষরের দাওয়াত কোড
+create or replace function public.hero_code6() returns text
+language plpgsql volatile set search_path = public, pg_temp as $$
+declare
+  c text;
+begin
+  for i in 1..20 loop
+    c := left(public.org2_new_code(), 6);
+    if not exists (select 1 from hero_users where ref_code = c) then return c; end if;
+  end loop;
+  raise exception 'try again';
+end $$;
+
+-- আমার সারি না থাকলে তৈরি (ছদ্মনাম: "ফজরের হিরো" + ৪ অঙ্ক)
+create or replace function public.hero_ensure(u uuid) returns void
+language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if u is null then raise exception 'login required'; end if;
+  if exists (select 1 from hero_users where user_id = u) then return; end if;
+  insert into hero_users (user_id, alias, ref_code)
+  values (u, 'হিরো ' || translate(lpad((floor(random() * 10000))::int::text, 4, '0'), '0123456789', '০১২৩৪৫৬৭৮৯'), public.hero_code6())
+  on conflict (user_id) do nothing;
+end $$;
+
+-- সার্ভারের দেওয়া পয়েন্ট যোগ (একজনের একটি দিনে)
+create or replace function public.hero_add_s(u uuid, d date, pts int) returns void
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  w date := public.hero_wk(d);
+  i int := d - public.hero_wk(d) + 1;
+begin
+  insert into hero_weeks (user_id, wk) values (u, w) on conflict do nothing;
+  update hero_weeks set s[i] = s[i] + pts where user_id = u and wk = w;
+  update hero_users set total = total + pts, updated_at = now() where user_id = u;
+end $$;
+
+-- ফজরে জেগে থাকার চিহ্ন: লাইভ কাউন্টার একবারই বাড়ে, সপ্তাহের ফজর-বিট বসে
+create or replace function public.hero_mark_fajr(u uuid) returns boolean
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  t date := public.hero_today();
+  w date := public.hero_wk(public.hero_today());
+  fresh boolean;
+begin
+  insert into hero_fajr (user_id, d) values (u, t) on conflict do nothing;
+  update hero_fajr set ci = true where user_id = u and d = t and not ci returning true into fresh;
+  insert into hero_weeks (user_id, wk) values (u, w) on conflict do nothing;
+  update hero_weeks set f = f | (1 << (t - w)) where user_id = u and wk = w;
+  if coalesce(fresh, false) then
+    insert into hero_live (d, n) values (t, 1) on conflict (d) do update set n = hero_live.n + 1;
+    -- পুরনো ভোরের হিসাব ছেঁটে রাখা
+    delete from hero_fajr where d < t - 30;
+    delete from hero_live where d < t - 60;
+  end if;
+  return coalesce(fresh, false);
+end $$;
+
+create or replace function public.hero_me() returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  me uuid := auth.uid();
+  t date := public.hero_today();
+  u hero_users;
+  fj hero_fajr;
+  w hero_weeks;
+  srv jsonb;
+  rnk int;
+  mname text;
+begin
+  perform public.hero_ensure(me);
+  select * into u from hero_users where user_id = me;
+  select * into fj from hero_fajr where user_id = me and d = t;
+  select * into w from hero_weeks where user_id = me and wk = public.hero_wk(t);
+  select coalesce(jsonb_object_agg((x.wk + (i - 1))::text, x.s[i]), '{}'::jsonb) into srv
+  from hero_weeks x, generate_series(1, 7) i
+  where x.user_id = me and x.wk >= public.hero_wk(t - 14) and (x.wk + (i - 1)) between t - 14 and t and x.s[i] <> 0;
+  if w.user_id is not null then
+    select count(*) + 1 into rnk from hero_weeks o where o.wk = w.wk and (o.days > w.days or (o.days = w.days and o.total > w.total));
+  end if;
+  if fj.mosque is not null then select name into mname from hero_mosques where id = fj.mosque; end if;
+  return jsonb_build_object(
+    'alias', u.alias, 'show', u.show, 'ref_code', u.ref_code, 'referred', u.referred_by is not null,
+    'can_claim', u.referred_by is null and u.created_at > now() - interval '7 days',
+    'refs', u.refs, 'total', u.total,
+    'stotal', (select coalesce(sum(x), 0) from hero_weeks hw, unnest(hw.s) x where hw.user_id = me),
+    'streak', u.streak, 'best', u.best, 'ok_days', u.ok_days, 'fajr_days', u.fajr_days,
+    'pals', u.pals, 'server', srv,
+    'fajr', jsonb_build_object('ci', coalesce(fj.ci, false), 'got10', coalesce(fj.got10, false), 'scans', coalesce(fj.scans, 0), 'mosque', mname),
+    'week', jsonb_build_object('total', coalesce(w.total, 0), 'days', coalesce(w.days, 0), 'rank', rnk,
+                               'of', (select count(*) from hero_weeks o where o.wk = public.hero_wk(t))),
+    'live', coalesce((select n from hero_live where d = t), 0),
+    'open', public.hero_fajr_open(),
+    'mosque_maker', public.is_shop_admin() or exists (select 1 from org2_public where owner = me) or exists (select 1 from org2_members where member = me and kind = 'resp')
+  );
+end $$;
+
+-- ছদ্মনাম ও লিডারবোর্ডে দেখানো
+create or replace function public.hero_set(p_alias text, p_show boolean) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  a text := btrim(regexp_replace(coalesce(p_alias, ''), '\s+', ' ', 'g'));
+begin
+  perform public.hero_ensure(auth.uid());
+  perform rate_hit('hero_set', 20, interval '1 day');
+  if length(a) not between 2 and 24 or a ~ '[<>@/\\:{}\[\]"`]' or a ~* '(https?|www\.)' then raise exception 'bad alias'; end if;
+  update hero_users set alias = a, show = coalesce(p_show, true), updated_at = now() where user_id = auth.uid();
+  return public.hero_me();
+end $$;
+
+-- ফোনের হিসাব জমা: p_days = [{"d":"YYYY-MM-DD","p":পয়েন্ট,"ok":true,"f":true}, ...] (শেষ ১০ দিনের, দিনে সর্বোচ্চ ২০০;
+-- অ্যাপের নিয়মে একদিনে সর্বোচ্চ ১৮০ হয়)
+create or replace function public.hero_submit(p_days jsonb, p_streak int, p_best int) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  me uuid := auth.uid();
+  t date := public.hero_today();
+  e jsonb;
+  d date;
+  w date;
+  i int;
+  pts int;
+  u hero_users;
+  top int;
+  hi int;
+begin
+  perform public.hero_ensure(me);
+  perform rate_hit('hero_submit', 300, interval '1 day');
+  if jsonb_typeof(p_days) <> 'array' or jsonb_array_length(p_days) > 10 then raise exception 'bad input'; end if;
+  for e in select x from jsonb_array_elements(p_days) x loop
+    if jsonb_typeof(e) <> 'object' or coalesce(e->>'d', '') !~ '^\d{4}-\d{2}-\d{2}$' or coalesce(e->>'p', '') !~ '^\d{1,4}$' then raise exception 'bad input'; end if;
+    d := (e->>'d')::date;
+    if d < t - 9 or d > t then continue; end if;
+    pts := least(200, (e->>'p')::int);
+    w := public.hero_wk(d);
+    i := d - w;
+    insert into hero_weeks (user_id, wk) values (me, w) on conflict do nothing;
+    update hero_weeks set
+      p[i + 1] = pts,
+      ok = case when coalesce((e->>'ok')::boolean, false) then ok | (1 << i) else ok & ~(1 << i) end,
+      f = case when coalesce((e->>'f')::boolean, false) then f | (1 << i) else f end
+    where user_id = me and wk = w;
+  end loop;
+  update hero_users h set
+    total = (select coalesce(sum(x.total), 0) from hero_weeks x where x.user_id = me),
+    ok_days = (select coalesce(sum(x.days), 0) from hero_weeks x where x.user_id = me),
+    fajr_days = (select coalesce(sum(public.hero_bits(x.f)), 0) from hero_weeks x where x.user_id = me),
+    streak = least(3650, greatest(0, coalesce(p_streak, 0))),
+    best = greatest(h.best, least(3650, greatest(0, coalesce(p_best, 0)))),
+    updated_at = now()
+  where h.user_id = me
+  returning * into u;
+  -- অসম্ভব পয়েন্ট (একদিনে ১৮৫-এর বেশি) বা টানা ৭ দিন প্রায় সর্বোচ্চ হলে অ্যাডমিনের যাচাইয়ের জন্য চিহ্ন
+  select count(*) filter (where x.p[j] >= 170), count(*) filter (where x.p[j] > 185) into top, hi
+  from hero_weeks x, generate_series(1, 7) j
+  where x.user_id = me and x.wk >= public.hero_wk(t - 6) and (x.wk + (j - 1)) between t - 6 and t;
+  if (top >= 7 or hi > 0) and not u.flagged then update hero_users set flagged = true where user_id = me; end if;
+  -- দাওয়াত সত্যি হলো: যাঁকে দাওয়াত দেওয়া হয়েছে তিনি ৭টি সফল দিন পূরণ করলে দাওয়াতদাতা ৩০ পয়েন্ট পান
+  if u.referred_by is not null and not u.ref_ok and u.ok_days >= 7 then
+    update hero_users set ref_ok = true where user_id = me;
+    update hero_users set refs = refs + 1 where user_id = u.referred_by;
+    perform public.hero_add_s(u.referred_by, t, 30);
+  end if;
+  return public.hero_me();
+end $$;
+
+-- ফজর চেক-ইন (লাইভ কাউন্টারে যোগ হয়)
+create or replace function public.hero_checkin() returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  fresh boolean;
+begin
+  perform public.hero_ensure(auth.uid());
+  perform rate_hit('hero_checkin', 20, interval '1 day');
+  if not public.hero_fajr_open() then return jsonb_build_object('ok', false, 'why', 'time'); end if;
+  fresh := public.hero_mark_fajr(auth.uid());
+  return jsonb_build_object('ok', true, 'first', fresh, 'live', (select n from hero_live where d = public.hero_today()));
+end $$;
+
+create or replace function public.hero_live() returns jsonb
+language sql security definer stable set search_path = public, pg_temp as $$
+  select jsonb_build_object('today', coalesce((select n from hero_live where d = public.hero_today()), 0),
+                            'yesterday', coalesce((select n from hero_live where d = public.hero_today() - 1), 0))
+$$;
+
+-- সাথীর QR-এর দৈনিক বীজ: ফোন এ দিয়ে প্রতি ৩০ সেকেন্ডে নতুন QR বানায়
+create or replace function public.hero_qr() returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  me uuid := auth.uid();
+  t date := public.hero_today();
+  sd hero_seed;
+begin
+  perform public.hero_ensure(me);
+  perform rate_hit('hero_qr', 60, interval '1 day');
+  select * into sd from hero_seed where user_id = me;
+  if sd.user_id is null or sd.d <> t then
+    insert into hero_seed (user_id, seed, d) values (me, replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''), t)
+    on conflict (user_id) do update set seed = excluded.seed, d = excluded.d
+    returning * into sd;
+  end if;
+  return jsonb_build_object('u', me, 'seed', sd.seed, 'd', sd.d);
+end $$;
+
+-- ফজর সাথী: আমি অন্যের QR স্ক্যান করি।
+--  • যার QR স্ক্যান হলো সে পায় ১০ (দিনে একবারই; তারপর তার QR আর কেউ স্ক্যান করতে পারে না)
+--  • যে স্ক্যান করল: আজ প্রথম ১০ (আগে কারও স্ক্যানে ১০ পেয়ে থাকলে আর নয়), এরপর প্রতিটি নতুন মানুষের জন্য ৪
+create or replace function public.hero_scan(p_code text) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  me uuid := auth.uid();
+  t date := public.hero_today();
+  m text[];
+  them uuid;
+  win bigint;
+  sd hero_seed;
+  a hero_fajr;
+  b hero_fajr;
+  mine int;
+  alias text;
+begin
+  perform public.hero_ensure(me);
+  perform rate_hit('hero_scan', 40, interval '1 day');
+  m := regexp_match(coalesce(p_code, ''), '^RF1:([0-9a-f-]{36}):([0-9]{6,12}):([0-9a-f]{20})$');
+  if m is null then return jsonb_build_object('ok', false, 'why', 'bad'); end if;
+  them := m[1]::uuid;
+  if them = me then return jsonb_build_object('ok', false, 'why', 'self'); end if;
+  if not public.hero_fajr_open() then return jsonb_build_object('ok', false, 'why', 'time'); end if;
+  win := m[2]::bigint;
+  if abs(win - floor(extract(epoch from now()) / 30)::bigint) > 2 then return jsonb_build_object('ok', false, 'why', 'old'); end if;
+  select * into sd from hero_seed where user_id = them and d = t;
+  if sd.user_id is null or left(public.hero_hex(sd.seed || ':' || win), 20) <> m[3] then return jsonb_build_object('ok', false, 'why', 'bad'); end if;
+  perform public.hero_ensure(them);
+  insert into hero_fajr (user_id, d) values (me, t), (them, t) on conflict do nothing;
+  -- একসাথে উল্টো দিক থেকে স্ক্যান হলে আটকে না যেতে সবসময় একই ক্রমে তালা
+  perform 1 from hero_fajr where d = t and user_id in (me, them) order by user_id for update;
+  select * into b from hero_fajr where user_id = them and d = t;
+  if b.got10 then return jsonb_build_object('ok', false, 'why', 'used'); end if;
+  select * into a from hero_fajr where user_id = me and d = t;
+  -- স্ক্যানকারীর পয়েন্ট দিনে প্রথম ১০টি স্ক্যান পর্যন্ত (ভুয়া অ্যাকাউন্ট দিয়ে পয়েন্ট বানানো ঠেকাতে)
+  mine := case when not a.got10 then 10 when a.scans >= 10 then 0 else 4 end;
+  update hero_fajr set got10 = true, scans = scans + 1 where user_id = them and d = t;
+  update hero_fajr set got10 = true, scans = scans + 1 where user_id = me and d = t;
+  perform public.hero_add_s(them, t, 10);
+  if mine > 0 then perform public.hero_add_s(me, t, mine); end if;
+  perform public.hero_mark_fajr(me);
+  perform public.hero_mark_fajr(them);
+  update hero_users set pals = pals + 1 where user_id in (me, them);
+  select h.alias into alias from hero_users h where h.user_id = them;
+  return jsonb_build_object('ok', true, 'mine', mine, 'theirs', 10, 'alias', alias);
+end $$;
+
+-- মসজিদের QR (দায়িত্বশীল বা অ্যাডমিন বানান; ভোরে স্ক্যান করলে দিনে একবার ১০ পয়েন্ট)
+create or replace function public.hero_mosque_create(p_name text, p_area text) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  me uuid := auth.uid();
+  r hero_mosques;
+begin
+  perform public.hero_ensure(me);
+  if not (public.is_shop_admin() or exists (select 1 from org2_public where owner = me) or exists (select 1 from org2_members where member = me and kind = 'resp')) then
+    raise exception 'not allowed';
+  end if;
+  perform rate_hit('hero_mosque_create', 10, interval '1 day');
+  if length(btrim(coalesce(p_name, ''))) not between 2 and 80 or length(coalesce(p_area, '')) > 80 then raise exception 'bad input'; end if;
+  insert into hero_mosques (name, area, secret, created_by)
+  values (btrim(p_name), btrim(coalesce(p_area, '')), left(replace(gen_random_uuid()::text, '-', ''), 24), me)
+  returning * into r;
+  return jsonb_build_object('id', r.id, 'name', r.name, 'area', r.area, 'code', 'RFM:' || r.id || ':' || r.secret);
+end $$;
+
+create or replace function public.hero_mosques_mine() returns jsonb
+language sql security definer stable set search_path = public, pg_temp as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', m.id, 'name', m.name, 'area', m.area, 'active', m.active, 'scans', m.scans,
+                                               'code', 'RFM:' || m.id || ':' || m.secret) order by m.created_at desc), '[]'::jsonb)
+  from hero_mosques m where m.created_by = auth.uid()
+$$;
+
+create or replace function public.hero_mosque_scan(p_code text) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  me uuid := auth.uid();
+  t date := public.hero_today();
+  m text[];
+  r hero_mosques;
+  done uuid;
+begin
+  perform public.hero_ensure(me);
+  perform rate_hit('hero_mosque_scan', 10, interval '1 day');
+  m := regexp_match(coalesce(p_code, ''), '^RFM:([0-9a-f-]{36}):([0-9a-f]{24})$');
+  if m is null then return jsonb_build_object('ok', false, 'why', 'bad'); end if;
+  select * into r from hero_mosques where id = m[1]::uuid and secret = m[2] and active;
+  if r.id is null then return jsonb_build_object('ok', false, 'why', 'bad'); end if;
+  if not public.hero_fajr_open() then return jsonb_build_object('ok', false, 'why', 'time'); end if;
+  insert into hero_fajr (user_id, d) values (me, t) on conflict do nothing;
+  select mosque into done from hero_fajr where user_id = me and d = t for update;
+  if done is not null then return jsonb_build_object('ok', false, 'why', 'used'); end if;
+  update hero_fajr set mosque = r.id where user_id = me and d = t;
+  update hero_mosques set scans = scans + 1 where id = r.id;
+  perform public.hero_add_s(me, t, 10);
+  perform public.hero_mark_fajr(me);
+  return jsonb_build_object('ok', true, 'mine', 10, 'name', r.name);
+end $$;
+
+-- দাওয়াত কোড বসানো (নতুন যোগ দেওয়ার ৭ দিনের মধ্যে, একবারই)
+create or replace function public.hero_ref_claim(p_code text) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  me uuid := auth.uid();
+  u hero_users;
+  them hero_users;
+begin
+  perform public.hero_ensure(me);
+  perform rate_hit('hero_ref_claim', 10, interval '1 day');
+  select * into u from hero_users where user_id = me;
+  if u.referred_by is not null or u.created_at < now() - interval '7 days' then return jsonb_build_object('ok', false, 'why', 'late'); end if;
+  select * into them from hero_users where ref_code = upper(btrim(coalesce(p_code, '')));
+  if them.user_id is null or them.user_id = me then return jsonb_build_object('ok', false, 'why', 'bad'); end if;
+  update hero_users set referred_by = them.user_id where user_id = me;
+  return jsonb_build_object('ok', true, 'alias', them.alias);
+end $$;
+
+-- একটি সময়সীমায় একজনের পয়েন্ট, সফল দিন ও ফজরের দিন
+create or replace function public.hero_range(u uuid, a date, b date) returns table (pts int, days int, fajr int)
+language sql security definer stable set search_path = public, pg_temp as $$
+  select coalesce(sum(w.p[i] + w.s[i]), 0)::int, coalesce(sum((w.ok >> (i - 1)) & 1), 0)::int, coalesce(sum((w.f >> (i - 1)) & 1), 0)::int
+  from hero_weeks w, generate_series(1, 7) i
+  where w.user_id = u and w.wk between public.hero_wk(a) and b and (w.wk + (i - 1)) between a and b
+$$;
+
+-- লিডারবোর্ড। p_scope: unit (আমার ইউনিট), org (আমার পুরো কাঠামো), all (সারা দেশ)। p_period: week, month, all।
+-- ক্রম: আগে সফল দিনের সংখ্যা, সমান হলে পয়েন্ট। শুধু সেরা ১০ জনের ছদ্মনাম আর নিজের অবস্থান।
+create or replace function public.hero_board(p_scope text, p_period text, p_owner uuid default null) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  me uuid := auth.uid();
+  t date := public.hero_today();
+  ow uuid := p_owner;
+  pub org2_public;
+  ids uuid[];
+  my_unit text;
+  a date;
+  b date;
+  res jsonb;
+  team jsonb;
+begin
+  perform public.hero_ensure(me);
+  perform rate_hit('hero_board', 120, interval '1 hour');
+  if p_scope not in ('unit', 'org', 'all') or p_period not in ('week', 'month', 'all') then raise exception 'bad input'; end if;
+  if p_scope <> 'all' then
+    if ow is null then
+      select coalesce((select owner from org2_public where owner = me),
+                      (select m.owner from org2_members m join org2_public p on p.owner = m.owner where m.member = me order by m.updated_at desc limit 1),
+                      (select p.owner from org2_public p where p.member_units ? me::text order by p.updated_at desc limit 1))
+      into ow;
+    end if;
+    select * into pub from org2_public where owner = ow;
+    if pub.owner is null or not (ow = me or coalesce(pub.member_units, '{}'::jsonb) ? me::text) then
+      return jsonb_build_object('scope', p_scope, 'period', p_period, 'none', true);
+    end if;
+    my_unit := pub.member_units ->> me::text;
+    -- ইউনিট: আমার ইউনিটের সবাই; ইউনিট না থাকলে (বা আমি নিজেই কাঠামোর মালিক) পুরো কাঠামো
+    select array_agg(distinct k::uuid) into ids
+    from (select k from jsonb_each_text(coalesce(pub.member_units, '{}'::jsonb)) e(k, v)
+          where p_scope = 'org' or my_unit is null or v = my_unit
+          union select ow::text where p_scope = 'org' or my_unit is null) z;
+  end if;
+  if p_period = 'week' then a := public.hero_wk(t); b := a + 6;
+  elsif p_period = 'month' then a := date_trunc('month', t)::date; b := (date_trunc('month', t) + interval '1 month')::date - 1;
+  end if;
+
+  with base as (
+    select h.user_id, h.total as pts, h.ok_days as days from hero_users h
+    where p_period = 'all' and (ids is null or h.user_id = any(ids))
+    union all
+    select w.user_id, w.total, w.days from hero_weeks w
+    where p_period = 'week' and w.wk = a and (ids is null or w.user_id = any(ids))
+    union all
+    select w.user_id, sum(w.p[i] + w.s[i])::int, sum((w.ok >> (i - 1)) & 1)::int
+    from hero_weeks w, generate_series(1, 7) i
+    where p_period = 'month' and w.wk between public.hero_wk(a) and b and (w.wk + (i - 1)) between a and b
+      and (ids is null or w.user_id = any(ids))
+    group by w.user_id
+  ), r as (
+    select x.*, rank() over (order by x.days desc, x.pts desc) as rk,
+           row_number() over (order by x.days desc, x.pts desc, x.user_id) as rn
+    from base x where x.pts > 0 or x.days > 0 or x.user_id = me
+  )
+  select jsonb_build_object(
+    'top', (select coalesce(jsonb_agg(jsonb_build_object('r', r.rn, 'a', case when h.show or r.user_id = me then h.alias else 'নাম গোপন' end,
+                                                          'pts', r.pts, 'days', r.days, 'me', r.user_id = me) order by r.rn), '[]'::jsonb)
+            from r join hero_users h on h.user_id = r.user_id where r.rn <= 10),
+    'n', (select count(*) from r),
+    'me', coalesce((select jsonb_build_object('rank', r.rk, 'pts', r.pts, 'days', r.days) from r where r.user_id = me),
+                   jsonb_build_object('rank', null, 'pts', 0, 'days', 0)))
+  into res;
+
+  if ids is not null then
+    team := jsonb_build_object(
+      'members', array_length(ids, 1),
+      'fajr_today', (select count(*) from hero_weeks w where w.wk = public.hero_wk(t) and w.user_id = any(ids) and (w.f >> (t - w.wk)) & 1 = 1),
+      'fajr_week', (select coalesce(sum(public.hero_bits(w.f)), 0) from hero_weeks w where w.wk = public.hero_wk(t) and w.user_id = any(ids)),
+      'days_gone', t - public.hero_wk(t) + 1,
+      'whole', p_scope = 'org' or my_unit is null);
+  end if;
+  return res || jsonb_build_object('scope', p_scope, 'period', p_period, 'team', team);
+end $$;
+
+-- চলমান ও সম্প্রতি শেষ হওয়া ক্যাম্পেইন, আমার অগ্রগতি, সেরা ৫ জন ও বিজয়ী
+create or replace function public.hero_campaigns() returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  me uuid := auth.uid();
+  t date := public.hero_today();
+  c hero_campaigns;
+  out jsonb := '[]'::jsonb;
+  prog int;
+  top jsonb;
+  r record;
+begin
+  perform public.hero_ensure(me);
+  perform rate_hit('hero_campaigns', 120, interval '1 hour');
+  for c in select * from hero_campaigns where active and starts <= t + 14 and ends >= t - 7 order by starts loop
+    select case c.kind when 'fajr' then x.fajr when 'days' then x.days else x.pts end into prog
+    from public.hero_range(me, c.starts, least(c.ends, t)) x;
+    select coalesce(jsonb_agg(y order by y.v desc), '[]'::jsonb) into top from (
+      select case when h.show or j.user_id = me then h.alias else 'নাম গোপন' end as a,
+             (select case c.kind when 'fajr' then x.fajr when 'days' then x.days else x.pts end from public.hero_range(j.user_id, c.starts, least(c.ends, t)) x) as v
+      from hero_joins j join hero_users h on h.user_id = j.user_id where j.campaign = c.id
+      order by 2 desc limit 5
+    ) y;
+    out := out || jsonb_build_array(jsonb_build_object(
+      'id', c.id, 'title', c.title, 'body', c.body, 'kind', c.kind, 'target', c.target, 'starts', c.starts, 'ends', c.ends,
+      'prize', c.prize, 'image', c.image,
+      'joined', exists (select 1 from hero_joins j where j.campaign = c.id and j.user_id = me),
+      'progress', coalesce(prog, 0),
+      'members', (select count(*) from hero_joins j where j.campaign = c.id),
+      'top', top,
+      'winners', (select coalesce(jsonb_agg(case when h.show or w.user_id = me then h.alias else 'নাম গোপন' end), '[]'::jsonb)
+                  from hero_winners w join hero_users h on h.user_id = w.user_id where w.campaign = c.id),
+      'won', exists (select 1 from hero_winners w where w.campaign = c.id and w.user_id = me)));
+  end loop;
+  return out;
+end $$;
+
+create or replace function public.hero_campaign_join(p_id uuid) returns void
+language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  perform public.hero_ensure(auth.uid());
+  perform rate_hit('hero_join', 30, interval '1 day');
+  if not exists (select 1 from hero_campaigns where id = p_id and active and ends >= public.hero_today()) then raise exception 'closed'; end if;
+  insert into hero_joins (campaign, user_id) values (p_id, auth.uid()) on conflict do nothing;
+end $$;
+
+-- ---- অ্যাডমিন (ড্যাশবোর্ড) ----
+create or replace function public.admin_hero_stats() returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  t date := public.hero_today();
+begin
+  if not public.is_shop_admin() then raise exception 'not admin'; end if;
+  return jsonb_build_object(
+    'users', (select count(*) from hero_users),
+    'active_week', (select count(*) from hero_weeks where wk = public.hero_wk(t) and (days > 0 or total > 0)),
+    'live', (select coalesce(jsonb_agg(jsonb_build_object('d', d, 'n', n) order by d), '[]'::jsonb) from hero_live where d > t - 14),
+    'refs', (select count(*) from hero_users where ref_ok),
+    'top', (select coalesce(jsonb_agg(x), '[]'::jsonb) from (
+              select h.alias, coalesce(p.name, '') as name, coalesce(p.code, '') as code, h.total, h.ok_days, h.best
+              from hero_users h left join profiles p on p.id = h.user_id order by h.total desc limit 20) x),
+    'flagged', (select coalesce(jsonb_agg(x), '[]'::jsonb) from (
+              select h.user_id, h.alias, coalesce(p.name, '') as name, coalesce(p.code, '') as code, h.total
+              from hero_users h left join profiles p on p.id = h.user_id where h.flagged order by h.updated_at desc limit 50) x),
+    'mosques', (select coalesce(jsonb_agg(x), '[]'::jsonb) from (
+              select m.id, m.name, m.area, m.active, m.scans, coalesce(p.name, '') as by_name
+              from hero_mosques m left join profiles p on p.id = m.created_by order by m.scans desc limit 100) x)
+  );
+end $$;
+
+create or replace function public.admin_hero_unflag(p_user uuid) returns void
+language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if not public.is_shop_admin() then raise exception 'not admin'; end if;
+  update hero_users set flagged = false where user_id = p_user;
+end $$;
+
+create or replace function public.admin_hero_mosque_active(p_id uuid, p_active boolean) returns void
+language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if not public.is_shop_admin() then raise exception 'not admin'; end if;
+  update hero_mosques set active = coalesce(p_active, false) where id = p_id;
+end $$;
+
+create or replace function public.admin_hero_campaigns() returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if not public.is_shop_admin() then raise exception 'not admin'; end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object(
+    'id', c.id, 'title', c.title, 'body', c.body, 'kind', c.kind, 'target', c.target, 'starts', c.starts, 'ends', c.ends,
+    'prize', c.prize, 'image', c.image, 'active', c.active,
+    'members', (select count(*) from hero_joins j where j.campaign = c.id),
+    'reached', (select count(*) from hero_joins j, public.hero_range(j.user_id, c.starts, least(c.ends, public.hero_today())) x
+                where j.campaign = c.id and (case c.kind when 'fajr' then x.fajr when 'days' then x.days else x.pts end) >= c.target),
+    'winners', (select coalesce(jsonb_agg(jsonb_build_object('alias', h.alias, 'name', coalesce(p.name, ''), 'code', coalesce(p.code, ''))), '[]'::jsonb)
+                from hero_winners w join hero_users h on h.user_id = w.user_id left join profiles p on p.id = w.user_id where w.campaign = c.id)
+  ) order by c.starts desc), '[]'::jsonb) from hero_campaigns c);
+end $$;
+
+create or replace function public.admin_hero_campaign_save(p_id uuid, p jsonb) returns uuid
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  rid uuid;
+begin
+  if not public.is_shop_admin() then raise exception 'not admin'; end if;
+  if jsonb_typeof(p) <> 'object' then raise exception 'bad input'; end if;
+  if p_id is null then
+    insert into hero_campaigns (title, body, kind, target, starts, ends, prize, image, active)
+    values (btrim(p->>'title'), coalesce(p->>'body', ''), p->>'kind', (p->>'target')::int, (p->>'starts')::date, (p->>'ends')::date,
+            coalesce(p->>'prize', ''), nullif(p->>'image', ''), coalesce((p->>'active')::boolean, true))
+    returning id into rid;
+  else
+    update hero_campaigns set title = btrim(p->>'title'), body = coalesce(p->>'body', ''), kind = p->>'kind', target = (p->>'target')::int,
+      starts = (p->>'starts')::date, ends = (p->>'ends')::date, prize = coalesce(p->>'prize', ''), image = nullif(p->>'image', ''),
+      active = coalesce((p->>'active')::boolean, true)
+    where id = p_id returning id into rid;
+  end if;
+  return rid;
+end $$;
+
+create or replace function public.admin_hero_campaign_delete(p_id uuid) returns void
+language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if not public.is_shop_admin() then raise exception 'not admin'; end if;
+  delete from hero_campaigns where id = p_id;
+end $$;
+
+-- বিজয়ী বাছাই: যাঁরা লক্ষ্য পূরণ করেছেন তাঁদের মধ্য থেকে এলোমেলোভাবে (অংশ নিতে টাকা লাগে না)
+create or replace function public.admin_hero_draw(p_id uuid, p_n int) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  c hero_campaigns;
+begin
+  if not public.is_shop_admin() then raise exception 'not admin'; end if;
+  select * into c from hero_campaigns where id = p_id;
+  if c.id is null or p_n not between 1 and 100 then raise exception 'bad input'; end if;
+  insert into hero_winners (campaign, user_id)
+  select c.id, j.user_id from hero_joins j, public.hero_range(j.user_id, c.starts, least(c.ends, public.hero_today())) x
+  where j.campaign = c.id and (case c.kind when 'fajr' then x.fajr when 'days' then x.days else x.pts end) >= c.target
+    and not exists (select 1 from hero_winners w where w.campaign = c.id and w.user_id = j.user_id)
+  order by random() limit p_n
+  on conflict do nothing;
+  return (select coalesce(jsonb_agg(jsonb_build_object('alias', h.alias, 'name', coalesce(p.name, ''), 'code', coalesce(p.code, ''))), '[]'::jsonb)
+          from hero_winners w join hero_users h on h.user_id = w.user_id left join profiles p on p.id = w.user_id where w.campaign = c.id);
+end $$;
+
+-- সহায়ক ফাংশনগুলো সরাসরি চালানো যায় না; ব্যবহারকারীর কাজগুলো শুধু লগইন করা অবস্থায়
+revoke execute on function public.hero_today(), public.hero_minute(), public.hero_wk(date), public.hero_fajr_open(), public.hero_bits(int),
+  public.hero_hex(text), public.hero_code6(), public.hero_ensure(uuid), public.hero_add_s(uuid, date, int), public.hero_mark_fajr(uuid),
+  public.hero_range(uuid, date, date), public.hero_weeks_sum() from public, anon, authenticated;
+revoke execute on function public.hero_me(), public.hero_set(text, boolean), public.hero_submit(jsonb, int, int), public.hero_checkin(),
+  public.hero_live(), public.hero_qr(), public.hero_scan(text), public.hero_mosque_create(text, text), public.hero_mosques_mine(),
+  public.hero_mosque_scan(text), public.hero_ref_claim(text), public.hero_board(text, text, uuid), public.hero_campaigns(),
+  public.hero_campaign_join(uuid), public.admin_hero_stats(), public.admin_hero_unflag(uuid), public.admin_hero_mosque_active(uuid, boolean),
+  public.admin_hero_campaigns(), public.admin_hero_campaign_save(uuid, jsonb), public.admin_hero_campaign_delete(uuid), public.admin_hero_draw(uuid, int)
+  from public, anon;
+grant execute on function public.hero_me(), public.hero_set(text, boolean), public.hero_submit(jsonb, int, int), public.hero_checkin(),
+  public.hero_live(), public.hero_qr(), public.hero_scan(text), public.hero_mosque_create(text, text), public.hero_mosques_mine(),
+  public.hero_mosque_scan(text), public.hero_ref_claim(text), public.hero_board(text, text, uuid), public.hero_campaigns(),
+  public.hero_campaign_join(uuid), public.admin_hero_stats(), public.admin_hero_unflag(uuid), public.admin_hero_mosque_active(uuid, boolean),
+  public.admin_hero_campaigns(), public.admin_hero_campaign_save(uuid, jsonb), public.admin_hero_campaign_delete(uuid), public.admin_hero_draw(uuid, int)
+  to authenticated;

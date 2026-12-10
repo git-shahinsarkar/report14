@@ -106,6 +106,8 @@ export function routeFromData(data: unknown): Route | { url: string } | null {
     }
     case 'hadith':
       return /^\d{1,8}$/.test(target) ? { name: 'hadithRead', id: target } : { name: 'hadith' };
+    case 'hero':
+      return { name: 'hero' };
     case 'daily':
       return { name: 'daily', date: /^\d{4}-\d{2}-\d{2}$/.test(target) ? target : todayKey() };
     case 'namaz': {

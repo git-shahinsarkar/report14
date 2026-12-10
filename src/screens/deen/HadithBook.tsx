@@ -14,6 +14,7 @@ import { BOOKS } from '../../deen/hadithBooks';
 import { GradeBadge } from './Hadith';
 import { useHadithActions } from './HadithPages';
 import { PentaNum } from './parts';
+import { useReadTimer } from '../../hero/timer';
 
 type Row = BookHadith & { arText: string };
 
@@ -87,6 +88,8 @@ function Section({ bookId, section }: { bookId: string; section: number }) {
   const idx = b.sections.findIndex((x) => x[0] === section);
   const trEd = (b.bnText && t.lang === 'bn' ? 'ben-' : 'eng-') + b.id;
   const [rows, setRows] = useState<Row[] | null>(null);
+  // অধ্যায়ের হাদীস পড়ার সময় (ফজরের হিরো)
+  const readPoke = useReadTimer('h', !!rows);
   const [err, setErr] = useState(false);
   const [showAr, setShowAr] = useState(true);
   const insets = useSafeAreaInsets();
@@ -130,6 +133,9 @@ function Section({ bookId, section }: { bookId: string; section: number }) {
           contentContainerStyle={{ padding: 14, gap: 12, paddingBottom: 28 + insets.bottom }}
           onViewableItemsChanged={onViewable}
           viewabilityConfig={{ itemVisiblePercentThreshold: 50, minimumViewTime: 2500 }}
+          onScroll={readPoke}
+          onTouchStart={readPoke}
+          scrollEventThrottle={300}
           extraData={showAr}
           ListHeaderComponent={
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
