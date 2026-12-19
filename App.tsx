@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler, KeyboardAvoidingView, Platform, StyleSheet, Text, View } from 'react-native';
+import { Animated, BackHandler, KeyboardAvoidingView, Platform, Text, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { StatusBar } from 'expo-status-bar';
@@ -78,13 +78,13 @@ import Table from './src/screens/Table';
 import YearStats from './src/screens/YearStats';
 import QuranScreen from './src/screens/deen/Quran';
 import { SlideIn } from './src/screens/deen/parts';
-import { SheetIn } from './src/sheet';
+import { BG_DY, BG_SCALE, closePlayer, isPlayerOpen, openPlayer, playerP } from './src/playerCtl';
+import { PlayerHost } from './src/playerHost';
 import QuranRead from './src/screens/deen/QuranRead';
 import HadithScreen from './src/screens/deen/Hadith';
 import { HadithRead, HadithSaved, HadithTopic } from './src/screens/deen/HadithPages';
 import HadithBook from './src/screens/deen/HadithBook';
 import SeerahScreen from './src/screens/deen/Seerah';
-import SeerahPlayer from './src/screens/deen/SeerahPlayer';
 import { DeenSync } from './src/screens/deen/sync';
 import Hero from './src/screens/hero/Hero';
 import HeroQr from './src/screens/hero/HeroQr';
@@ -96,8 +96,6 @@ import { HeroSync } from './src/hero/sync';
 
 /** কুরআন, হাদীস ও সীরাহর ভেতরের পাতা (খোলার সময় অ্যানিমেশন) */
 const DEEN_INNER = new Set<string>(['quranRead', 'hadithTopic', 'hadithRead', 'hadithBook', 'hadithSaved']);
-/** নিচ থেকে উঠে আসা পাতা (বন্ধের সময় মসৃণভাবে নামে); নিচের পাতাটি পেছনে দেখা যায় */
-const SHEET = new Set<string>(['seerahPlayer']);
 
 function Screen({ route, shopTab, back }: { route: Route; shopTab: boolean; back: () => void }) {
   switch (route.name) {
@@ -210,8 +208,6 @@ function Screen({ route, shopTab, back }: { route: Route; shopTab: boolean; back
       return <HadithSaved />;
     case 'seerah':
       return <SeerahScreen />;
-    case 'seerahPlayer':
-      return <SeerahPlayer />;
     case 'hero':
       return <Hero tab={route.tab} />;
     case 'heroQr':
@@ -235,7 +231,7 @@ function LastCrash() {
   if (!c) return null;
   return (
     <Dialog visible onClose={() => setC(null)} title="আগের বার অ্যাপটি হঠাৎ বন্ধ হয়েছিল">
-      <Text style={{ fontFamily: F.b4, fontSize: 15, lineHeight: 23, color: C.muted }}>আপনার তথ্য ঠিক আছে। সমস্যাটি ঠিক করতে নিচের বিবরণ কপি করে ডেভেলপারকে পাঠান।</Text>
+      <Text style={{ fontFamily: F.b4, fontSize: 15, lineHeight: 23, color: C.muted }}>আপনার তথ্য নিরাপদ আছে।</Text>
       <View style={{ backgroundColor: C.ground, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: C.line }}>
         <Text selectable numberOfLines={6} style={{ fontSize: 12.5, color: C.navy2 }}>{c.message}</Text>
       </View>
@@ -321,32 +317,16 @@ function Main() {
     setStack((st) => (st.length === 1 && (st[0].name === 'shop' || st[0].name === 'plan') && !tabsRef.current.includes(st[0].name) ? [{ name: 'home' }] : st));
   }, [remote.shopTab]);
 
-  const pop = useCallback(() => setStack((st) => (st.length > 1 ? st.slice(0, -1) : st)), []);
-  const stackRef = useRef(stack);
-  stackRef.current = stack;
-  // ওপরের পাতা নিচ-থেকে-ওঠা হলে আগে নামার অ্যানিমেশন, শেষ হলে স্ট্যাক থেকে সরে
-  const [closing, setClosing] = useState(false);
-  const closingRef = useRef(false);
   const back = useCallback(() => {
-    const st = stackRef.current;
-    if (st.length > 1 && SHEET.has(st[st.length - 1].name)) {
-      if (!closingRef.current) {
-        closingRef.current = true;
-        setClosing(true);
-      }
-      return;
-    }
-    pop();
-  }, [pop]);
-  const closed = useCallback(() => {
-    closingRef.current = false;
-    setClosing(false);
-    pop();
-  }, [pop]);
+    // সীরাহর প্লেয়ার খোলা থাকলে আগে সেটি ছোট প্লেয়ারে ফিরে যায়
+    if (isPlayerOpen()) return closePlayer();
+    setStack((st) => (st.length > 1 ? st.slice(0, -1) : st));
+  }, []);
   const nav = useMemo<Nav>(
     () => ({
-      // নিচের মেনুর স্ক্রিনে গেলে আগের ইতিহাস মুছে যায়; অন্য স্ক্রিন ওপরে জমা হয়
-      go: (r) => setStack((st) => (tabsRef.current.includes(r.name) ? (st.length === 1 && st[0].name === r.name ? st : [r]) : [...st, r])),
+      // নিচের মেনুর স্ক্রিনে গেলে আগের ইতিহাস মুছে যায়; অন্য স্ক্রিন ওপরে জমা হয়।
+      // সীরাহর প্লেয়ার পাতা নয় — সবসময় তৈরি থাকা স্তর, তাই শুধু খোলে
+      go: (r) => (r.name === 'seerahPlayer' ? openPlayer() : setStack((st) => (tabsRef.current.includes(r.name) ? (st.length === 1 && st[0].name === r.name ? st : [r]) : [...st, r]))),
       back,
       replace: (r) => setStack((st) => [...st.slice(0, -1), r]),
     }),
@@ -355,6 +335,10 @@ function Main() {
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (isPlayerOpen()) {
+        closePlayer();
+        return true;
+      }
       if (stack.length > 1) {
         back();
         return true;
@@ -374,24 +358,19 @@ function Main() {
     <NavCtx.Provider value={nav}>
       <StatusBar style={glass && !isDark() ? 'dark' : 'light'} />
       {/* মেনুর কাচ এই অংশটিকেই ঝাপসা করে দেখায় */}
+      {/* প্লেয়ার খুললে পেছনের অ্যাপ আলতো পিছিয়ে যায় */}
+      <Animated.View style={{ flex: 1, backgroundColor: C.navy, transform: [{ scale: playerP.interpolate({ inputRange: [0, 1], outputRange: [1, BG_SCALE], extrapolate: 'clamp' }) }, { translateY: playerP.interpolate({ inputRange: [0, 1], outputRange: [0, BG_DY], extrapolate: 'clamp' }) }] }}>
       <BlurTargetView ref={target} style={{ flex: 1, backgroundColor: C.ground }}>
         {glass ? <Backdrop /> : null}
         {/* নিচের স্ক্রিনগুলো লুকিয়ে রাখা হয়, যাতে ফিরে এলে আগের অবস্থা থাকে */}
         {stack.map((route, i) => {
           const active = i === stack.length - 1;
-          const sheet = active && i > 0 && SHEET.has(route.name);
-          // নিচ-থেকে-ওঠা পাতার ঠিক নিচের পাতাটি দেখা যায় (ওঠা-নামার সময় পেছনে)
-          const under = i === stack.length - 2 && SHEET.has(top.name);
           return (
-            <View key={i + ':' + route.name} style={sheet ? StyleSheet.absoluteFill : { flex: 1, display: active || under ? 'flex' : 'none' }}>
+            <View key={i + ':' + route.name} style={{ flex: 1, display: active ? 'flex' : 'none' }}>
               <ActiveCtx.Provider value={active}>
               <Boundary where={route.name} onBack={stack.length > 1 ? back : undefined}>
                 {/* কুরআন, হাদীস ও সীরাহর ভেতরের পাতা ডান দিক থেকে আলতো ঢুকে আসে */}
-                {sheet ? (
-                  <SheetIn closing={closing} onClosed={closed} onClose={back}>
-                    <Screen route={route} shopTab={remote.shopTab} back={back} />
-                  </SheetIn>
-                ) : DEEN_INNER.has(route.name) ? (
+                {DEEN_INNER.has(route.name) ? (
                   <SlideIn>
                     <Screen route={route} shopTab={remote.shopTab} back={back} />
                   </SlideIn>
@@ -405,6 +384,9 @@ function Main() {
         })}
       </BlurTargetView>
       {onTab ? <TabBar active={top.name} blurTarget={target} /> : null}
+      </Animated.View>
+      {/* সীরাহর পূর্ণ প্লেয়ার: সবার ওপরে, সবসময় তৈরি */}
+      <PlayerHost />
       <PromoGate ready={fresh} />
       {/* নোটিফিকেশনের নামাজ-উইজেটে দেওয়া অবস্থা রিপোর্টে বসায় */}
       <NamazWidgetSync />

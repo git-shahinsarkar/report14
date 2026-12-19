@@ -1,14 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, Easing, PanResponder, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Animated, Easing, PanResponder, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { dateKey } from '../../bn';
-import { next, playQueue, prev, seekBy, seekTo, setRate, setSleep, toggle, useAudio } from '../../audio';
+import { next, playQueue, prev, seekBy, seekTo, setRate, setSleep, toggle, useAudioWhen } from '../../audio';
 import { Icon } from '../../icons';
 import { useT } from '../../i18n';
 import { C, F, R } from '../../theme';
 import { useToast } from '../../ui';
-import { useSheet } from '../../sheet';
+import { FlyingArt, PlayerFade, usePlayerCtl } from '../../playerCtl';
 import { readList, useDeenPrefs } from '../../deen/prefs';
 import { cachedEpisodes, download, Episode, fmtTime, isDownloaded, listenLog, Series } from '../../deen/seerah';
 import { PentaMark } from './parts';
@@ -29,13 +29,19 @@ function SkipIcon({ back, label }: { back: boolean; label: string }) {
   );
 }
 
-/** সীরাহর পূর্ণ প্লেয়ার */
-export default function SeerahPlayer() {
-  const sheet = useSheet();
+const ART = 250;
+
+/** সীরাহর পূর্ণ প্লেয়ার (PlayerHost-এর ভেতরে সবসময় তৈরি থাকে; active = পর্দায় আছে) */
+export default function SeerahPlayer({ active = true }: { active?: boolean }) {
+  const ctl = usePlayerCtl();
+  const close = ctl?.close ?? (() => {});
+  const { width: W } = useWindowDimensions();
+  const [barH, setBarH] = useState(72);
+  const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const t = useT();
   const toast = useToast();
   const insets = useSafeAreaInsets();
-  const a = useAudio();
+  const a = useAudioWhen(active);
   const [prefs, setPrefs, doc] = useDeenPrefs();
   const [list, setList] = useState<Episode[]>([]);
   const [series, setSeries] = useState<Series | null>(null);
@@ -62,12 +68,16 @@ export default function SeerahPlayer() {
   const cur = a.current?.kind === 'seerah' ? list.find((e) => e.id === a.current?.id) ?? null : null;
   const idx = cur ? list.indexOf(cur) : -1;
   const breathe = useRef(new Animated.Value(0)).current;
+  // খোলার সময় সবসময় ওপর থেকে (ছবি যেন ঠিক জায়গায় উড়ে আসে)
   useEffect(() => {
-    if (!a.playing) return;
+    if (active) scroll.current?.scrollTo({ y: 0, animated: false });
+  }, [active]);
+  useEffect(() => {
+    if (!a.playing || !active) return;
     const loop = Animated.loop(Animated.sequence([Animated.timing(breathe, { toValue: 1, duration: 1600, easing: Easing.inOut(Easing.quad), useNativeDriver: true }), Animated.timing(breathe, { toValue: 0, duration: 1600, easing: Easing.inOut(Easing.quad), useNativeDriver: true })]));
     loop.start();
     return () => loop.stop();
-  }, [a.playing, breathe]);
+  }, [a.playing, active, breathe]);
 
   const dur = a.duration || cur?.duration || 0;
   const shownTime = drag !== null ? drag * dur : a.time;
@@ -120,31 +130,43 @@ export default function SeerahPlayer() {
   const myMoments = moments.filter((m) => !cur || m.id === cur.id);
 
   return (
-    <View style={[st.screen, { paddingTop: insets.top + 4 }]}>
-      {/* ওপরের বার: তীরে চাপলে বা ধরে নিচে টানলে প্লেয়ার মসৃণভাবে নেমে যায় */}
-      <View {...sheet.drag} style={st.topBar}>
-        <View style={st.grab} />
-        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-          <Pressable onPress={sheet.close} accessibilityRole="button" accessibilityLabel={t('প্লেলিস্টে ফিরুন', 'Back to playlist')} style={st.topBtn} hitSlop={6}>
-            <Icon name="down" size={24} color={C.white} width={2} />
-          </Pressable>
-          <View style={{ flex: 1, alignItems: 'center' }}>
-            <Text style={st.small}>{t('এখন বাজছে', 'Now playing')}</Text>
-            <Text style={st.topTitle} numberOfLines={1}>{series?.title || t('সীরাতুন নবী (সা.)', 'Seerah of the Prophet (PBUH)')}</Text>
+    // স্তরের ভেতরে থাকলে পেছনের নেভি রং স্তরই দেয় (ছোট বার থেকে রং বদলের অ্যানিমেশন)
+    <View style={[st.screen, ctl && { backgroundColor: 'transparent' }, { paddingTop: insets.top + 4 }]}>
+      {/* ওপরের বার: তীরে চাপলে বা ধরে নিচে টানলে প্লেয়ার ছোট প্লেয়ারে ফিরে যায় */}
+      <PlayerFade from={-12} start={0.5}>
+        <View {...(ctl?.drag ?? {})} style={st.topBar} onLayout={(e) => setBarH(e.nativeEvent.layout.height)}>
+          <View style={st.grab} />
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <Pressable onPress={close} accessibilityRole="button" accessibilityLabel="প্লেলিস্টে ফিরুন" style={st.topBtn} hitSlop={6}>
+              <Icon name="down" size={24} color={C.white} width={2} />
+            </Pressable>
+            <View style={{ flex: 1, alignItems: 'center' }}>
+              <Text style={st.small}>এখন বাজছে</Text>
+              <Text style={st.topTitle} numberOfLines={1}>{series?.title || 'সীরাহ'}</Text>
+            </View>
+            <View style={{ width: 46 }} />
           </View>
-          <View style={{ width: 46 }} />
         </View>
-      </View>
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, gap: 16, paddingBottom: insets.bottom + 30 }} keyboardShouldPersistTaps="handled">
+      </PlayerFade>
+      <ScrollView
+        ref={scroll}
+        contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, gap: 16, paddingBottom: insets.bottom + 30 }}
+        keyboardShouldPersistTaps="handled"
+        scrollEventThrottle={64}
+        onScroll={(e) => ctl?.setScrolled(e.nativeEvent.contentOffset.y > 20)}
+      >
+        <FlyingArt size={ART} center={{ x: W / 2, y: insets.top + 4 + barH + 8 + ART / 2 }}>
+          <Animated.View style={{ alignSelf: 'center', transform: [{ scale: breathe.interpolate({ inputRange: [0, 1], outputRange: [1, 1.03] }) }] }}>
+            <PentaMark size={ART} radius={36}><Icon name="headphones" size={64} color={C.white} width={1.5} /></PentaMark>
+          </Animated.View>
+        </FlyingArt>
 
-        <Animated.View style={{ alignSelf: 'center', transform: [{ scale: breathe.interpolate({ inputRange: [0, 1], outputRange: [1, 1.03] }) }] }}>
-          <PentaMark size={250} radius={36}><Icon name="headphones" size={64} color={C.white} width={1.5} /></PentaMark>
-        </Animated.View>
-
+        <PlayerFade>
+        <View style={{ gap: 16 }}>
         {!cur ? (
           <View style={{ alignItems: 'center', gap: 10 }}>
             <Text style={st.title}>{t('কোনো পর্ব বাজছে না', 'Nothing is playing')}</Text>
-            <Pressable onPress={sheet.close} accessibilityRole="button" style={st.pill}>
+            <Pressable onPress={close} accessibilityRole="button" style={st.pill}>
               <Text style={st.pillText}>{t('প্লেলিস্ট খুলুন', 'Open playlist')}</Text>
             </Pressable>
           </View>
@@ -279,6 +301,8 @@ export default function SeerahPlayer() {
             <Text style={st.small}>{t('"এই মুহূর্ত রাখুন" চাপলে এখানে জমা হবে', 'Tap "Keep this moment" to save one here')}</Text>
           )}
         </View>
+        </View>
+        </PlayerFade>
       </ScrollView>
     </View>
   );

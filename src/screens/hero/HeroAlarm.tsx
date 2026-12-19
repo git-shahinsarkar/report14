@@ -59,10 +59,10 @@ export default function HeroAlarm() {
     <View style={{ flex: 1 }}>
       <Header title="ফজর অ্যালার্ম" subtitle={onList.length ? 'পরের অ্যালার্ম: ' + nextAlarmText(onList) : 'রিজালুল ফজর'} onBack={nav.back} />
       <ScrollView contentContainerStyle={[s.body, { paddingBottom: 40 }]} keyboardShouldPersistTaps="handled">
-        {!realAlarms ? <Notice tone="info" text="এই ফোনে সাধারণ নোটিফিকেশন আসবে। একটানা বাজা অ্যালার্ম ও নিজের রিংটোন অ্যান্ড্রয়েড অ্যাপে।" /> : null}
+        {!realAlarms ? <Notice tone="info" text="এই ফোনে শুধু নোটিফিকেশন আসবে।" /> : null}
         {realAlarms && !exact ? (
           <Card style={{ gap: 10 }}>
-            <Notice text="ঠিক সময়ে অ্যালার্ম বাজাতে ফোনের সেটিংয়ে “অ্যালার্ম ও রিমাইন্ডার” অনুমতি চালু করুন।" />
+            <Notice text="“অ্যালার্ম ও রিমাইন্ডার” অনুমতি চালু করুন।" />
             <Btn kind="outline" title="অনুমতি চালু করুন" icon="settings" onPress={() => openExactSettings()} />
           </Card>
         ) : null}
@@ -104,7 +104,7 @@ export default function HeroAlarm() {
                 <HeroIcon name="alarm" size={34} />
               </View>
               <Text style={hs.h2}>ফজরের অ্যালার্ম বসান</Text>
-              <Text style={[hs.p, { textAlign: 'center' }]}>একাধিক অ্যালার্ম দিতে পারেন — যেমন জামাতের ২০ মিনিট আগে একটি, ৫ মিনিট পরে আরেকটি।</Text>
+              <Text style={[hs.p, { textAlign: 'center' }]}>একাধিক অ্যালার্ম যোগ করা যায়।</Text>
               <Btn title="প্রথম অ্যালার্ম" icon="plus" onPress={add} style={{ alignSelf: 'stretch' }} />
             </Card>
           )

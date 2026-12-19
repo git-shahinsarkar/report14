@@ -169,7 +169,7 @@ export default function Sheet({ ym: first, remote }: { ym: string; remote?: Remo
                 {score != null ? (
                   <Text style={st.coverSub}>{bn(rated.length)}টি লক্ষ্যের গড় অর্জন{behind.length ? ' · পিছিয়ে: ' + behind.map((b) => b.label).join(', ') : ''}</Text>
                 ) : (
-                  <Text style={st.coverSub}>{remote ? 'পাঠানো রিপোর্ট' : 'মাসিক পরিকল্পনা লিখলে এখানে লক্ষ্য পূরণের হার দেখাবে'}</Text>
+                  <Text style={st.coverSub}>{remote ? 'পাঠানো রিপোর্ট' : 'মাসিক পরিকল্পনা যোগ করুন'}</Text>
                 )}
               </View>
             </View>

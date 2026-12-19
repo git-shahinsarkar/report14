@@ -185,7 +185,7 @@ export default function ProductScreen({ id }: { id: string }) {
             <Card style={{ gap: 10 }}>
               <View style={st.infoRow}>
                 <Icon name={p.digital ? 'box' : 'truck'} size={20} width={1.8} />
-                <Text style={st.infoText}>{p.digital ? 'ডেলিভারি চার্জ নেই — পেমেন্টের পর "আমার অর্ডার" পাতায় ডাউনলোডের লিংক' : remote.zones.map((z) => z.name + ' ' + (z.fee ? taka(z.fee) : 'ফ্রি')).join(', ') + (remote.freeOver > 0 ? ' · ' + taka(remote.freeOver) + '-এর বেশি অর্ডারে ফ্রি' : '')}</Text>
+                <Text style={st.infoText}>{p.digital ? 'ডেলিভারি চার্জ নেই · ডাউনলোড লিংক "আমার অর্ডার"-এ' : remote.zones.map((z) => z.name + ' ' + (z.fee ? taka(z.fee) : 'ফ্রি')).join(', ') + (remote.freeOver > 0 ? ' · ' + taka(remote.freeOver) + '-এর বেশি অর্ডারে ফ্রি' : '')}</Text>
               </View>
               <View style={st.infoRow}>
                 <Icon name="wallet" size={20} width={1.8} />

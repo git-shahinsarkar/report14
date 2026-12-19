@@ -85,7 +85,7 @@ export default function NamazSettings() {
           {on ? (
             <Card style={{ gap: 4 }}>
               <CardTitle icon="clock" title="জামায়াতের সময়" />
-              <Text style={[s.muted, { marginBottom: 6 }]}>সময়ে চাপ দিন, তারপর চাকা ঘুরিয়ে, তীর চেপে বা সংখ্যা লিখে বদলান।</Text>
+              <Text style={[s.muted, { marginBottom: 6 }]}>বদলাতে সময়ে চাপুন।</Text>
               {WAQT_NAMES.map((name, i) => (
                 <View key={name} style={i < 4 && st.line}>
                   <View style={st.row}>
@@ -98,7 +98,7 @@ export default function NamazSettings() {
                     <View style={{ gap: 8, paddingBottom: 12 }}>
                       <Text style={st.editTitle}>{name} · {edit.end ? 'শেষ' : 'শুরু'}</Text>
                       <TimeWheel value={times[i][edit.end ? 1 : 0]} onChange={(m) => setTime(i, edit.end, m)} />
-                      {times[i][0] === times[i][1] ? <Text style={st.warn}>শুরু ও শেষ একই সময়। শেষের সময় একটু পরে দিন।</Text> : null}
+                      {times[i][0] === times[i][1] ? <Text style={st.warn}>শুরু ও শেষ একই। শেষের সময় পরে দিন।</Text> : null}
                       <Btn kind="outline" title="ঠিক আছে" onPress={() => open(i, edit.end)} />
                     </View>
                   ) : null}
@@ -112,7 +112,7 @@ export default function NamazSettings() {
               <View style={st.switchRow}>
                 <View style={{ flex: 1 }}>
                   <Text style={st.switchText}>নোটিফিকেশন প্যানেলে নামাজের উইজেট</Text>
-                  <Text style={s.muted}>{widgetInteractive ? 'ফজর থেকে এশা — অ্যাপ না খুলেই চাপ দিয়ে নামাজের অবস্থা দিন' : 'ফজর থেকে এশা — অ্যাপ না খুলেই সময় দেখুন'}</Text>
+                  <Text style={s.muted}>{widgetInteractive ? 'নোটিফিকেশন থেকে নামাজের অবস্থা দিন' : 'নোটিফিকেশনে জামায়াতের সময়'}</Text>
                 </View>
                 <Switch value={widget} onValueChange={(x) => (x ? setAsk('on') : setWidget(false))} accessibilityLabel="নামাজের উইজেট" />
               </View>
@@ -123,9 +123,9 @@ export default function NamazSettings() {
 
           <Card style={{ gap: 10 }}>
             <CardTitle icon="namaz" title="চিহ্নগুলোর মানে" />
-            <Legend color={FORCED} text="জোরপূর্বক জামায়াত কয়টি (সময়ের বাইরে জামায়াত)" />
+            <Legend color={FORCED} text="সময়ের বাইরে জামায়াত" />
             <Legend color={KAZA} text="কাজা কয়টি" />
-            <Text style={s.muted}>দৈনিক রিপোর্টে নামাজের আইকন বা "নামাজ" লেখায় চাপ দিলে প্রতিটির কারণ লেখা যায়। কারণ না লিখলেও রিপোর্ট জমা দেওয়া যায়।</Text>
+            <Text style={s.muted}>দৈনিক রিপোর্টে নামাজে চাপ দিয়ে কারণ লিখুন (ঐচ্ছিক)।</Text>
           </Card>
         </ScrollView>
       </Rise>
@@ -137,7 +137,7 @@ export default function NamazSettings() {
         {widgetInteractive ? (
           <>
             <CirclePreview />
-            <Text style={st.switchText}>ফোনের নোটিফিকেশন প্যানেলে (ওপর থেকে টেনে নামালে) পাঁচ ওয়াক্তের পাঁচটি ঘর থাকবে। ঘরে চাপ দিলেই অবস্থা বদলাবে — অ্যাপ খুলতে হবে না।</Text>
+            <Text style={st.switchText}>নোটিফিকেশন প্যানেলে পাঁচ ওয়াক্তের ঘর। চাপ দিলে অবস্থা বদলায়।</Text>
             <View style={st.steps}>
               {WAQT_STATUS.map((name, v) => (
                 <View key={name} style={st.stepItem}>
@@ -147,21 +147,21 @@ export default function NamazSettings() {
                 </View>
               ))}
             </View>
-            <Text style={s.muted}>মসজিদের সময়ের বাইরে চাপ দিলে অ্যাপের মতোই আগে একাকী, তারপর কাজা, শেষে জোরপূর্বক জামায়াত। অ্যাপ খুললে সব দৈনিক রিপোর্টে নিজে থেকে বসে যায়।</Text>
+            <Text style={s.muted}>অ্যাপ খুললে দৈনিক রিপোর্টে যুক্ত হয়।</Text>
           </>
         ) : (
           <>
             <WidgetPreview doc={{ ...(doc ?? {}), ...Object.fromEntries(times.flatMap(([a, b], i) => [['s' + i, writeTime(a)], ['e' + i, writeTime(b)]])) }} />
-            <Text style={st.switchText}>ফোনের নোটিফিকেশন প্যানেলে (ওপর থেকে টেনে নামালে) সবসময় জামায়াতের সময় দেখা যাবে — বারবার অ্যাপে ঢুকতে হবে না। চাপ দিলে আজকের রিপোর্ট খুলবে।</Text>
+            <Text style={st.switchText}>নোটিফিকেশন প্যানেলে জামায়াতের সময় দেখাবে।</Text>
           </>
         )}
         <Btn title="হ্যাঁ, উইজেট যোগ করুন" icon="bell" onPress={() => { setWidget(true); setAsk(null); }} />
         <Btn kind="outline" title="না, থাক" onPress={() => setAsk(null)} />
-        <Text style={[s.muted, { textAlign: 'center' }]}>নিচের "সেটিং সংরক্ষণ করুন" চাপলে কার্যকর হবে</Text>
+        <Text style={[s.muted, { textAlign: 'center' }]}>সংরক্ষণের পর কার্যকর</Text>
       </Dialog>
 
       <Dialog visible={ask === 'off'} onClose={() => setAsk(null)} title="উইজেটও বন্ধ করবেন?">
-        <Text style={st.switchText}>মসজিদের জামায়াতের সময় বন্ধ করছেন। নোটিফিকেশন প্যানেলের নামাজের উইজেটটিও সরিয়ে দেবেন?</Text>
+        <Text style={st.switchText}>নোটিফিকেশনের নামাজ উইজেটও সরাবেন?</Text>
         <Btn title="হ্যাঁ, উইজেট বন্ধ করুন" onPress={() => { setWidget(false); setAsk(null); }} />
         <Btn kind="outline" title="না, উইজেট থাকুক" onPress={() => setAsk(null)} />
       </Dialog>
@@ -337,7 +337,7 @@ function JamaatReminder({ times }: { times: [number, number][] }) {
       <View style={st.switchRow}>
         <View style={{ flex: 1 }}>
           <Text style={st.switchText}>জামাতের রিমাইন্ডার</Text>
-          <Text style={s.muted}>{realAlarms ? 'জামাতের আগে অ্যালার্ম বাজবে, সাথে নোটিফিকেশন' : 'জামাতের আগে নোটিফিকেশন আসবে'}</Text>
+          <Text style={s.muted}>{realAlarms ? 'জামায়াতের আগে অ্যালার্ম' : 'জামাতের আগে নোটিফিকেশন আসবে'}</Text>
         </View>
         <Switch
           value={j.on}
@@ -378,7 +378,7 @@ function JamaatReminder({ times }: { times: [number, number][] }) {
             <Text style={[st.switchText, { flex: 1, fontSize: 14.5 }]}>কাঁপুনি</Text>
             <Switch value={j.vibrate} onValueChange={(v) => set({ vibrate: v })} accessibilityLabel="কাঁপুনি" />
           </View>
-          <Text style={s.muted}>সময় ওপরের জামায়াতের সময় থেকে নেওয়া হয় (সংরক্ষণের পর)। রিমাইন্ডার প্রায় এক মিনিট বাজে; নোটিফিকেশন থেকে বন্ধ করা যায়।</Text>
+          <Text style={s.muted}>সময় জামায়াতের সময় থেকে নেওয়া হয়।</Text>
         </>
       ) : null}
     </Card>

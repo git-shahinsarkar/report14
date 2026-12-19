@@ -1,5 +1,4 @@
 import { useCallback } from 'react';
-import { useLang } from '../i18n';
 import { Doc, useDoc, useStore } from '../store';
 
 /**
@@ -94,7 +93,8 @@ export function readPrefs(doc: Doc | undefined, lang: 'bn' | 'en'): DeenPrefs {
 export type PrefPatch = Record<string, string | number | boolean>;
 export function useDeenPrefs(): [DeenPrefs, (patch: PrefPatch) => Promise<void>, Doc | undefined] {
   const doc = useDoc(DEEN_KEY);
-  const lang = useLang();
+  // কুরআন, হাদীস, সীরাহ সবসময় বাংলায় (অ্যাপের ভাষা ইংরেজি হলেও)
+  const lang = 'bn' as const;
   const { saveDoc, docs } = useStore();
   const set = useCallback(
     async (patch: PrefPatch) => {

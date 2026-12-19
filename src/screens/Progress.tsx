@@ -353,7 +353,7 @@ export default function ProgressScreen({ ym: start }: { ym?: string }) {
                 <Icon name="calendar" size={30} width={2} color={C.blue} />
               </View>
               <Text style={st.emptyTitle}>এখনো কোনো রিপোর্ট বা পরিকল্পনা নেই</Text>
-              <Text style={[s.muted, { textAlign: 'center' }]}>দৈনিক রিপোর্ট লিখলে বা মাসিক পরিকল্পনা ঠিক করলে এখানে লক্ষ্য, অর্জন, ঘাটতি আর মাসে মাসে তুলনা দেখাবে।</Text>
+              <Text style={[s.muted, { textAlign: 'center' }]}>রিপোর্ট বা পরিকল্পনা যোগ করলে অগ্রগতি দেখাবে।</Text>
               <View style={{ alignSelf: 'stretch', gap: 10, marginTop: 6 }}>
                 <Btn title="আজকের রিপোর্ট লিখুন" onPress={() => nav.go({ name: 'daily', date: today })} />
                 <Btn kind="outline" title="মাসিক পরিকল্পনা ঠিক করুন" onPress={() => nav.go({ name: 'plan' })} />
@@ -454,7 +454,7 @@ export default function ProgressScreen({ ym: start }: { ym?: string }) {
           {!p.hasPlan ? (
             <Card style={{ gap: 10 }}>
               <Text style={st.h3}>এই মাসের পরিকল্পনা নেই</Text>
-              <Text style={s.muted}>পরিকল্পনা ঠিক করলে প্রতিটি কাজের লক্ষ্য, ঘাটতি আর প্রতিদিন কত লাগবে তা এখানে দেখাবে।</Text>
+              <Text style={s.muted}>পরিকল্পনা ঠিক করলে লক্ষ্য ও ঘাটতি দেখাবে।</Text>
               {ym >= cur ? <Btn title="মাসিক পরিকল্পনা ঠিক করুন" onPress={() => nav.go({ name: 'plan' })} /> : null}
             </Card>
           ) : null}

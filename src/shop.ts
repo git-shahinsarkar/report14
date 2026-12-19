@@ -202,19 +202,19 @@ function cleanOrder(raw: unknown): Order | null {
 function explain(m: string | undefined): string {
   const t = m ?? '';
   if (t.includes('login required') || t.includes('JWT')) return 'অর্ডার করতে আগে লগইন করুন।';
-  if (t.includes('rate limit')) return 'অল্প সময়ে অনেকবার চেষ্টা হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করুন।';
+  if (t.includes('rate limit')) return 'অনেকবার চেষ্টা হয়েছে। কিছুক্ষণ পর চেষ্টা করুন।';
   if (t.includes('bad zone')) return 'ডেলিভারি এলাকা বাছুন।';
   if (t.includes('bad payment')) return 'এই পেমেন্ট পদ্ধতি এখন চালু নেই।';
   if (t.includes('pick variant')) return 'পণ্যের রং/সাইজ বেছে নিন।';
-  if (t.includes('out of stock')) return 'কার্টের কোনো পণ্যের স্টক শেষ বা চাওয়া পরিমাণ নেই। কার্ট দেখে পরিমাণ ঠিক করুন।';
-  if (t.includes('unavailable')) return 'কার্টের কোনো পণ্য এখন আর পাওয়া যাচ্ছে না। কার্ট থেকে সেটি সরিয়ে দিন।';
+  if (t.includes('out of stock')) return 'কিছু পণ্যের পর্যাপ্ত স্টক নেই।';
+  if (t.includes('unavailable')) return 'কার্টের একটি পণ্য আর পাওয়া যাচ্ছে না।';
   if (t.includes('bad phone')) return 'সঠিক মোবাইল নম্বর দিন (যেমন ০১৭১২৩৪৫৬৭৮)।';
-  if (t.includes('too many open')) return 'আপনার ৫টি অর্ডার এখনো নিশ্চিত হওয়ার অপেক্ষায়। সেগুলো নিশ্চিত হলে আবার অর্ডার করুন।';
-  if (t.includes('not cancellable')) return 'অর্ডারটি নিশ্চিত হয়ে গেছে, তাই এখন আর বাতিল করা যাবে না। প্রয়োজনে যোগাযোগ করুন।';
+  if (t.includes('too many open')) return '৫টি অর্ডার নিশ্চিত হওয়ার অপেক্ষায়।';
+  if (t.includes('not cancellable')) return 'নিশ্চিত অর্ডার বাতিল করা যায় না।';
   if (t.includes('not found')) return 'অর্ডারটি পাওয়া যায়নি।';
   if (t.includes('bad')) return 'তথ্যগুলো ঠিকমতো লিখুন।';
-  if (t.includes('Network') || t.includes('fetch')) return 'ইন্টারনেট সংযোগ নেই। সংযোগ দেখে আবার চেষ্টা করুন।';
-  if (t.includes('does not exist') || t.includes('schema cache')) return 'শপের সার্ভার এখনো প্রস্তুত নয় (supabase/schema.sql চালান)।';
+  if (t.includes('Network') || t.includes('fetch')) return 'ইন্টারনেট সংযোগ নেই।';
+  if (t.includes('does not exist') || t.includes('schema cache')) return 'শপ সার্ভার প্রস্তুত নয়।';
   return 'কাজটি হয়নি। একটু পরে আবার চেষ্টা করুন।';
 }
 function client() {

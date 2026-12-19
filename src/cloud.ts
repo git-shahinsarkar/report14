@@ -87,15 +87,15 @@ const ROW = 'id,sender,recipient,kind,ym,sender_info,recipient_info,sent_at,sign
 function explain(message: string | undefined): string {
   const m = message ?? '';
   if (m.includes('login required') || m.includes('JWT')) return 'আগে লগইন করুন।';
-  if (m.includes('rate limit')) return 'অল্প সময়ে অনেকবার চেষ্টা হয়েছে। নিরাপত্তার জন্য কিছুক্ষণ পরে আবার চেষ্টা করুন।';
-  if (m.includes('inbox full')) return 'প্রাপকের ইনবক্স ভরে গেছে। তিনি কিছু রিপোর্টে সিগনেচার দিলে আবার পাঠানো যাবে।';
+  if (m.includes('rate limit')) return 'অনেকবার চেষ্টা হয়েছে। কিছুক্ষণ পর চেষ্টা করুন।';
+  if (m.includes('inbox full')) return 'প্রাপকের ইনবক্স পূর্ণ।';
   if (m.includes('bad input')) return 'তথ্যটি সঠিক আকারে নেই।';
-  if (m.includes('already signed')) return 'এই রিপোর্টে আগেই সিগনেচার হয়ে গেছে, তাই আর বদলানো যাবে না।';
+  if (m.includes('already signed')) return 'রিপোর্টে সিগনেচার হয়ে গেছে।';
   if (m.includes('no signature')) return 'আগে সেটিং থেকে আপনার সিগনেচার ঠিক করুন।';
   if (m.includes('no profile')) return 'যাঁকে পাঠাচ্ছেন তাঁর অ্যাকাউন্ট পাওয়া যায়নি।';
   if (m.includes('self')) return 'নিজেকে রিপোর্ট পাঠানো যায় না।';
-  if (m.includes('Network') || m.includes('fetch')) return 'ইন্টারনেট সংযোগ নেই। সংযোগ দেখে আবার চেষ্টা করুন।';
-  if (m.includes('does not exist') || m.includes('schema cache')) return 'সার্ভারের টেবিল এখনো বসানো হয়নি (supabase/schema.sql চালান)।';
+  if (m.includes('Network') || m.includes('fetch')) return 'ইন্টারনেট সংযোগ নেই।';
+  if (m.includes('does not exist') || m.includes('schema cache')) return 'সার্ভার প্রস্তুত নয়।';
   return 'কাজটি হয়নি। একটু পরে আবার চেষ্টা করুন।';
 }
 
@@ -172,7 +172,7 @@ export async function joinInvite(code: string): Promise<string> {
   if (error) throw new Error(explain(error.message));
   const r = (data ?? {}) as Record<string, unknown>;
   if (r.ok !== true) {
-    throw new Error(r.why === 'own' ? 'এটি আপনার নিজের কোড।' : r.why === 'full' ? 'আপনি ইতোমধ্যে সর্বোচ্চ সংখ্যক দায়িত্বশীলের সঙ্গে যুক্ত।' : 'কোডটি ভুল, অথবা এর মেয়াদ শেষ।');
+    throw new Error(r.why === 'own' ? 'এটি আপনার নিজের কোড।' : r.why === 'full' ? 'দায়িত্বশীলের সীমা পূর্ণ।' : 'কোডটি ভুল, অথবা এর মেয়াদ শেষ।');
   }
   return text(r.name, 80);
 }

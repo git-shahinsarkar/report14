@@ -821,7 +821,7 @@ function SearchPanel({ from, onClose }: { from: Rect | null; onClose: () => void
                   </View>
                 </Pressable>
               ))}
-              {!loading && sug.length === 0 && catHits.length === 0 ? <Text style={[s.muted, { padding: 8 }]}>কোনো সাজেশন নেই। “সব ফল দেখুন” চাপলে সব মিল দেখাবে।</Text> : null}
+              {!loading && sug.length === 0 && catHits.length === 0 ? <Text style={[s.muted, { padding: 8 }]}>কোনো সাজেশন নেই।</Text> : null}
             </>
           )}
         </ScrollView>

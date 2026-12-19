@@ -48,7 +48,7 @@ async function savedToken(): Promise<string | null> {
 /** refresh token দিয়ে নতুন টোকেন (নিজের সার্ভারের drive-token ফাংশনের মাধ্যমে) */
 async function renew(): Promise<string> {
   const refresh = await secureGet(DRIVE_REFRESH_KEY);
-  if (!refresh || !supabase) throw new DriveError('Drive একবার সংযুক্ত করুন (Google দিয়ে)। এরপর আর লাগবে না।', 'token');
+  if (!refresh || !supabase) throw new DriveError('Google Drive সংযুক্ত করুন।', 'token');
   // পেছনে চলার সময় লগইনের টোকেন পুরনো থাকতে পারে, তাই আগে নবায়ন
   await supabase.auth.getSession().catch(() => null);
   const { data, error } = await supabase.functions.invoke('drive-token', { body: { refresh_token: refresh } });
@@ -57,13 +57,13 @@ async function renew(): Promise<string> {
     if (status === 410) {
       // ব্যবহারকারী অনুমতি তুলে নিয়েছেন, অথবা Google Cloud-এ অ্যাপটি এখনো "Testing" অবস্থায় (৭ দিনে মেয়াদ শেষ)
       await secureDelete(DRIVE_REFRESH_KEY);
-      throw new DriveError('Google-এর অনুমতির মেয়াদ শেষ বা বাতিল হয়েছে। আবার সংযুক্ত করুন। (বারবার হলে Google Cloud-এ OAuth অ্যাপটি "In production" করুন।)', 'token');
+      throw new DriveError('Drive-এর অনুমতির মেয়াদ শেষ। আবার সংযুক্ত করুন।', 'token');
     }
     if (status === 401) throw new DriveError('লগইনের মেয়াদ শেষ। আবার লগইন করুন।', 'token');
-    if (status === 404) throw new DriveError('সার্ভারে "drive-token" ফাংশন বসানো হয়নি। README-র ধাপ মেনে বসান।');
-    if (status === 503) throw new DriveError('সার্ভারে Google-এর চাবি বসানো হয়নি: Supabase → Edge Functions → Secrets-এ GOOGLE_CLIENT_ID ও GOOGLE_CLIENT_SECRET দিন (README → Drive ব্যাকআপ)।');
-    if (status === 429) throw new DriveError('আজ অনেকবার চেষ্টা হয়েছে। কাল আবার চেষ্টা হবে।');
-    throw new DriveError('Drive-এর সংযোগ নবায়ন করা যায়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।');
+    if (status === 404) throw new DriveError('Drive সার্ভিস প্রস্তুত নয়।');
+    if (status === 503) throw new DriveError('Drive সার্ভিস প্রস্তুত নয় (সার্ভার কনফিগারেশন বাকি)।');
+    if (status === 429) throw new DriveError('আজকের সীমা পূর্ণ। কাল আবার চেষ্টা হবে।');
+    throw new DriveError('Drive সংযোগ নবায়ন হয়নি। ইন্টারনেট সংযোগ দেখুন।');
   }
   const t = (data as { access_token?: unknown } | null)?.access_token;
   const sec = Number((data as { expires_in?: unknown } | null)?.expires_in);
@@ -106,7 +106,7 @@ async function call(url: string, init: RequestInit = {}, retry = true): Promise<
     if (retry && (await secureGet(DRIVE_REFRESH_KEY))) return call(url, init, false);
     throw new DriveError('Drive-এর সংযোগের মেয়াদ শেষ। আবার সংযুক্ত করুন।', 'token');
   }
-  if (res.status === 403) throw new DriveError('Drive ব্যবহারের অনুমতি পাওয়া যায়নি। লগইনের সময় Drive-এর অনুমতিতে টিক দিন; Google Cloud-এ Drive API চালু আছে কি না দেখুন।');
+  if (res.status === 403) throw new DriveError('Drive-এর অনুমতি পাওয়া যায়নি। সংযুক্ত করার সময় অনুমতিতে টিক দিন।');
   if (!res.ok) throw new DriveError('Drive-এ কাজটি হয়নি (' + res.status + ')।');
   return res;
 }

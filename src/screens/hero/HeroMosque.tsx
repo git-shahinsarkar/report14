@@ -66,7 +66,7 @@ export default function HeroMosque() {
             <Text style={hs.small}>
               {cur.area ? cur.area + ' · ' : ''}মোট {bn(cur.scans)} বার স্ক্যান{cur.active ? '' : ' · বন্ধ করা আছে'}
             </Text>
-            <Text style={[hs.small, { textAlign: 'center' }]}>স্ক্রিনশট নিয়ে ছাপিয়ে মসজিদে রাখুন। ছবিটি অনলাইনে ছড়াবেন না — অপব্যবহার হলে অ্যাডমিন QR বন্ধ করতে পারেন।</Text>
+            <Text style={[hs.small, { textAlign: 'center' }]}>প্রিন্ট করে মসজিদে রাখুন। অনলাইনে শেয়ার করবেন না।</Text>
           </Card>
         ) : null}
 

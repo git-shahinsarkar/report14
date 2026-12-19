@@ -107,7 +107,7 @@ export function HadithRead({ id }: { id: string }) {
       />
       {err ? (
         <View style={{ padding: 16, gap: 12 }}>
-          <Text style={st.p}>{t('হাদীসটি আনা যায়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।', 'Could not load this hadith. Check your connection and try again.')}</Text>
+          <Text style={st.p}>{t('হাদীসটি আনা যায়নি। ইন্টারনেট সংযোগ দেখুন।', 'Could not load this hadith. Check your connection and try again.')}</Text>
           <Btn title={t('আবার চেষ্টা করুন', 'Try again')} icon="refresh" onPress={load} />
         </View>
       ) : !h ? (

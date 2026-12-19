@@ -242,7 +242,7 @@ export default function NamazReport({ ym, remote }: { ym: string; remote?: Remot
                   )}
                 </View>
               ) : (
-                <Text style={st.tip}>যেকোনো দিনে চাপ দিলে সেদিনের পাঁচ ওয়াক্ত দেখা যাবে</Text>
+                <Text style={st.tip}>দিনে চাপ দিয়ে বিস্তারিত দেখুন</Text>
               )}
             </View>
 
@@ -378,7 +378,7 @@ export default function NamazReport({ ym, remote }: { ym: string; remote?: Remot
               )}
             </View>
             <Text style={st.legendText}>
-              {remote ? 'কারণগুলো ব্যক্তিগত, তাই পাঠানো রিপোর্টে যায় না। ' : ''}"জামায়াতের সেটিং" = সেদিন নামাজের সেটিংয়ে মসজিদের জামায়াতের সময় চালু ছিল কি না। — = তখন এই হিসাব রাখা হতো না।
+              {remote ? 'কারণ পাঠানো রিপোর্টে যায় না। ' : ''}"জামায়াতের সেটিং" = সেদিন নামাজের সেটিংয়ে মসজিদের জামায়াতের সময় চালু ছিল কি না। — = তখন এই হিসাব রাখা হতো না।
             </Text>
           </View>
         </ScrollView>

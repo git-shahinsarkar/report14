@@ -87,7 +87,7 @@ export default function HeroQr() {
           <SkyCard moon={[200, 46]} halo={1.1} glow={0} pad={22}>
             <View style={{ alignItems: 'center', gap: 6, paddingTop: 96, paddingBottom: 40 }}>
               <Text style={sk.title}>QR খোলে শুধু ভোরে</Text>
-              <Text style={[sk.body, { textAlign: 'center' }]}>প্রতিদিন ভোর ৩:৩০ থেকে সকাল ৭:৩০ পর্যন্ত এখানে আপনার QR দেখাবে। ফজরে উঠে সাথীর সাথে স্ক্যান করুন।</Text>
+              <Text style={[sk.body, { textAlign: 'center' }]}>QR চালু থাকে ভোর ৩:৩০ – সকাল ৭:৩০।</Text>
             </View>
           </SkyCard>
         ) : happy ? (
@@ -97,7 +97,7 @@ export default function HeroQr() {
                 <Icon name="check" size={44} width={3} color={C.white} />
               </View>
               <Text style={hs.h1}>+১০ পয়েন্ট!</Text>
-              <Text style={[hs.p, { textAlign: 'center' }]}>আপনার সাথী QR স্ক্যান করেছেন। জাযাকাল্লাহ — একসাথে ফজরে জাগা হলো।</Text>
+              <Text style={[hs.p, { textAlign: 'center' }]}>সাথী QR স্ক্যান করেছেন।</Text>
               <Btn title="সাথীর QR স্ক্যান করে +৪ নিন" icon="scan" onPress={() => nav.replace({ name: 'scan' })} style={{ alignSelf: 'stretch' }} />
             </Card>
           </Animated.View>
@@ -105,7 +105,7 @@ export default function HeroQr() {
           <Card style={{ alignItems: 'center', paddingVertical: 24 }}>
             <Icon name="check" size={40} width={2.6} color={C.green} />
             <Text style={hs.h2}>আজকের ১০ পয়েন্ট নেওয়া হয়েছে</Text>
-            <Text style={[hs.p, { textAlign: 'center' }]}>যিনি একবার ১০ পেয়েছেন, সেদিন তাঁর QR আর স্ক্যান করা যায় না। এখন নতুন সাথীদের QR স্ক্যান করুন — প্রতিজনে আপনি +৪, তাঁরা +১০।</Text>
+            <Text style={[hs.p, { textAlign: 'center' }]}>আজ আপনার QR আর চলবে না। নতুনদের QR স্ক্যানে আপনি +৪, তাঁরা +১০।</Text>
             <Btn title="সাথীর QR স্ক্যান করুন" icon="scan" onPress={() => nav.replace({ name: 'scan' })} style={{ alignSelf: 'stretch' }} />
           </Card>
         ) : err ? (
@@ -119,7 +119,7 @@ export default function HeroQr() {
               <Text style={sk.kicker}>ফজর সাথী · ভোরের QR</Text>
               <Text style={sk.title}>{me ? me.alias : 'সাথীকে দেখান'}</Text>
             </View>
-            <View style={st.card} accessible accessibilityLabel="সাথীকে দেখানোর QR কোড, প্রতি ৩০ সেকেন্ডে বদলায়">
+            <View style={st.card} accessible accessibilityLabel="প্রতি ৩০ সেকেন্ডে বদলায়">
               {code ? <QRCode value={code.text} size={228} color={keep('#0B2434')} backgroundColor={keep('#FFFFFF')} quietZone={12} /> : <ActivityIndicator color={C.blue} style={{ height: 252 }} />}
             </View>
             <View style={{ gap: 6, paddingHorizontal: 10, marginBottom: 10 }}>
@@ -132,9 +132,9 @@ export default function HeroQr() {
         {open && !got && !happy ? (
           <Card>
             <Text style={hs.h3}>কীভাবে</Text>
-            <Text style={hs.p}>১. সাথী তাঁর অ্যাপের “স্ক্যান” থেকে এই QR স্ক্যান করবেন।</Text>
-            <Text style={hs.p}>২. দুজনের আজকের প্রথম স্ক্যান হলে দুজনেই +১০।</Text>
-            <Text style={hs.p}>৩. আপনার QR একবার স্ক্যান হলে আজ আর চলবে না; তখন আপনি নতুনদের QR স্ক্যান করে +৪ পাবেন।</Text>
+            <Text style={hs.p}>১. সাথী এই QR স্ক্যান করবেন</Text>
+            <Text style={hs.p}>২. প্রথম স্ক্যানে দুজনেই +১০</Text>
+            <Text style={hs.p}>৩. এরপর নতুনদের স্ক্যানে +৪</Text>
             <Btn kind="soft" title="বরং আমিই স্ক্যান করব" icon="scan" onPress={() => nav.replace({ name: 'scan' })} />
           </Card>
         ) : null}

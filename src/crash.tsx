@@ -78,7 +78,7 @@ export class Boundary extends React.Component<Props, State> {
             <Text style={st.badgeText}>!</Text>
           </View>
           <Text style={st.title}>এই পাতাটি খুলতে সমস্যা হয়েছে</Text>
-          <Text style={st.text}>আপনার কোনো তথ্য হারায়নি। আবার চেষ্টা করুন; না হলে নিচের বিবরণ কপি করে ডেভেলপারকে পাঠান।</Text>
+          <Text style={st.text}>আপনার তথ্য নিরাপদ আছে। আবার চেষ্টা করুন।</Text>
           <View style={st.box}>
             <Text style={st.code} selectable numberOfLines={8}>
               {error.message}

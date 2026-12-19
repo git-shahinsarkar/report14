@@ -72,8 +72,8 @@ export async function syncDeenNotifications(opts: { force?: boolean; ask?: boole
     if (!perm.granted && opts.ask && perm.canAskAgain) perm = await Notifications.requestPermissionsAsync();
     if (!perm.granted) return false;
 
-    const langDoc = await readDoc('lang');
-    const lang: 'bn' | 'en' = langDoc.v === 'en' ? 'en' : 'bn';
+    // কুরআন-হাদীসের নোটিফিকেশন সবসময় বাংলায়
+    const lang = 'bn' as 'bn' | 'en';
     const prefs = readPrefs(await readDoc('deen'), lang);
     const isha = waqtRange(await readDoc('namaz'), 4)[1];
     const remindAt = Math.min(23 * 60 + 50, isha + 30);
@@ -136,7 +136,7 @@ export async function syncDeenNotifications(opts: { force?: boolean; ask?: boole
             id: 'dr-' + d,
             when,
             title: t('আজকের রিপোর্ট লেখা হয়নি', "Today's report isn't filled in"),
-            body: t('এশার পর দৈনিক রিপোর্টটি এখনই পূরণ করে নিন — চাপ দিলেই খুলবে।', 'Fill in your daily report now that Isha is over — tap to open it.'),
+            body: t('আজকের দৈনিক রিপোর্ট পূরণ করুন।', 'Fill in your daily report now that Isha is over — tap to open it.'),
             data: { action: 'daily', target: d },
             channel: CH_REMIND,
           });

@@ -24,9 +24,9 @@ export async function fajrCheckin(win: [number, number]): Promise<{ ok: boolean;
       fetchMe().catch(() => {});
       return { ok: true, msg: 'চেক-ইন হয়েছে · +১৫', live: r.live };
     }
-    return { ok: true, msg: 'চেক-ইন হয়েছে · +১৫ (সার্ভারের সময়ের বাইরে, লাইভ কাউন্টারে যোগ হয়নি)' };
+    return { ok: true, msg: 'চেক-ইন হয়েছে · +১৫' };
   } catch {
-    return { ok: true, msg: 'চেক-ইন হয়েছে · +১৫ (ইন্টারনেট পেলে লাইভ কাউন্টারে যোগ হবে)' };
+    return { ok: true, msg: 'চেক-ইন হয়েছে · +১৫' };
   }
 }
 

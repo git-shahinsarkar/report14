@@ -243,7 +243,7 @@ export function OrderDetail({ code }: { code: string }) {
         </Rise>
       )}
       <Dialog visible={ask} onClose={() => setAsk(false)} title="অর্ডার বাতিল করবেন?">
-        <Text style={s.muted}>বাতিল করলে আর ফেরানো যাবে না। দরকার হলে নতুন করে অর্ডার করতে হবে।</Text>
+        <Text style={s.muted}>বাতিল করলে আর ফেরানো যাবে না।</Text>
         <Btn
           title={busy ? 'বাতিল হচ্ছে…' : 'হ্যাঁ, বাতিল করুন'}
           disabled={busy}
@@ -305,7 +305,7 @@ export function Track({ code: first }: { code?: string }) {
             <Btn icon="search" loading={busy} title={busy ? 'খোঁজা হচ্ছে…' : 'দেখুন'} disabled={busy || !ORDER_CODE.test(c) || !phoneOk(phone)} onPress={go} />
           </Card>
           {error ? <Notice tone="error" text={error} /> : null}
-          {res === null ? <Notice tone="info" text="এই কোড ও নম্বরে কোনো অর্ডার পাওয়া যায়নি। দুটোই আবার মিলিয়ে দেখুন।" /> : null}
+          {res === null ? <Notice tone="info" text="এই কোড ও নম্বরে কোনো অর্ডার নেই।" /> : null}
           {res ? (
             <Card style={{ gap: 12 }}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -351,7 +351,7 @@ export function ShopAccount() {
             <Row
               icon="pin"
               title={ship ? ship.name + ' · ' + bnNum(ship.phone) : 'ঠিকানা রাখা নেই'}
-              sub={ship ? ship.address + (ship.city ? ', ' + ship.city : '') : 'প্রথম অর্ডারের সময় রাখা যায়, বা এখনই যোগ করুন'}
+              sub={ship ? ship.address + (ship.city ? ', ' + ship.city : '') : 'ঠিকানা যোগ করুন'}
               onPress={() => setEdit(ship ?? { name: '', phone: '', address: '', city: '', area: 'inside' })}
               last
             />

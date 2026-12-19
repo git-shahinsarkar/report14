@@ -25,7 +25,7 @@ export function AdviceBox({ ym }: { ym: string }) {
           <Icon name="qr" size={22} width={2} />
         </Pressable>
       </View>
-      {list.length === 0 ? <Text style={s.muted}>সামনে থাকলে QR বোতাম চেপে দায়িত্বশীলকে স্ক্যান করতে দিন; দূরে থাকলে পাঠানোর বোতাম চেপে রিপোর্ট পাঠান। তাঁর সিগনেচার ও পরামর্শ এখানে আসবে।</Text> : null}
+      {list.length === 0 ? <Text style={s.muted}>QR দিয়ে বা অনলাইনে পাঠিয়ে সিগনেচার নিন।</Text> : null}
       {list.map((x) => (
         <Pressable key={x.id} onPress={() => nav.go({ name: 'signer', code: x.signer })} accessibilityRole="button" accessibilityLabel={'সিগনেচার: ' + (signers[x.signer]?.name ?? '')} style={st.signRow}>
           {x.advice ? <Text style={st.adviceText}>{x.advice}</Text> : null}

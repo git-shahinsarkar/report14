@@ -49,8 +49,8 @@ async function rpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T
 }
 export function msgError(e: unknown): string {
   const m = String((e as Error)?.message ?? e ?? '');
-  if (m.includes('no recipients')) return 'নির্বাচিতদের কেউ এখনো অ্যাপে আপনার কাঠামোয় যুক্ত হননি। কোড দিয়ে যুক্ত হলে তবেই অ্যাপে বার্তা পাবেন।';
-  if (m.includes('bad link')) return 'লিংকটি ঠিক নয় (শুধু https:// লিংক চলে)।';
+  if (m.includes('no recipients')) return 'নির্বাচিতদের কেউ অ্যাপে যুক্ত নন।';
+  if (m.includes('bad link')) return 'লিংকটি সঠিক নয় (https:// প্রয়োজন)।';
   if (m.includes('bad photo')) return 'ছবিটি পাঠানো গেল না। অন্য ছবি দিন।';
   if (m.includes('empty')) return 'বার্তা, ছবি বা লিংক — অন্তত একটি দিন।';
   return orgError(e);

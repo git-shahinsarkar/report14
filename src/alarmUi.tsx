@@ -87,7 +87,7 @@ export function ToneRow({ tone, onChange, label = 'রিংটোন' }: { tone
               <Text style={s.link}>{playing ? 'থামান' : 'বাছাই করা টোন শুনে দেখুন'}</Text>
             </Pressable>
           ) : (
-            <Text style={s.muted}>নিজের রিংটোন ও আসল অ্যালার্ম শুধু অ্যান্ড্রয়েড অ্যাপে চলে; এখানে সাধারণ নোটিফিকেশন আসবে।</Text>
+            <Text style={s.muted}>এখানে শুধু নোটিফিকেশন আসবে।</Text>
           )}
         </View>
       </Dialog>

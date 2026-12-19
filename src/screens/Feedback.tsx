@@ -13,8 +13,8 @@ import { Btn, Card, Notice, s, useToast } from '../ui';
  */
 type Kind = 'bug' | 'feature' | 'idea';
 const KINDS: { id: Kind; label: string; icon: IconName; hint: string; tint: string }[] = [
-  { id: 'bug', label: 'সমস্যা / বাগ', icon: 'bolt', hint: 'কোন পাতায়, কী করতে গিয়ে, কী হলো — যত পরিষ্কার লিখবেন তত দ্রুত ঠিক হবে', tint: '#B91C1C' },
-  { id: 'feature', label: 'নতুন ফিচার', icon: 'sparkle', hint: 'অ্যাপে নতুন কী যোগ হলে আপনার কাজে লাগবে?', tint: '#7C3AED' },
+  { id: 'bug', label: 'সমস্যা / বাগ', icon: 'bolt', hint: 'কোন পাতায় কী সমস্যা হয়েছে লিখুন', tint: '#B91C1C' },
+  { id: 'feature', label: 'নতুন ফিচার', icon: 'sparkle', hint: 'কোন সুবিধা যুক্ত করা প্রয়োজন?', tint: '#7C3AED' },
   { id: 'idea', label: 'পরামর্শ', icon: 'star', hint: 'কোন জিনিসটা আরও ভালো করা যায়?', tint: '#0A6A94' },
 ];
 type Row = { id: string; kind: Kind; message: string; status: 'new' | 'seen' | 'done'; reply: string; created_at: string };
@@ -54,7 +54,7 @@ export function Feedback() {
     const { error } = await supabase.rpc('feedback_send', { p_kind: kind, p_message: text.trim().slice(0, 1500), p_version: APP_VERSION, p_platform: Platform.OS === 'ios' ? 'ios' : 'android' });
     setBusy(false);
     if (error) {
-      setErr(/rate limit/.test(error.message) ? 'আজ অনেকবার পাঠানো হয়েছে। কাল আবার চেষ্টা করুন।' : /schema cache|does not exist|Could not find/.test(error.message) ? 'সার্ভার এখনো প্রস্তুত নয় (schema.sql চালানো বাকি)।' : 'পাঠানো যায়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।');
+      setErr(/rate limit/.test(error.message) ? 'আজকের সীমা পূর্ণ। কাল চেষ্টা করুন।' : /schema cache|does not exist|Could not find/.test(error.message) ? 'সার্ভার প্রস্তুত নয়।' : 'পাঠানো যায়নি। ইন্টারনেট সংযোগ দেখুন।');
       return;
     }
     setText('');
@@ -63,7 +63,7 @@ export function Feedback() {
   };
 
   if (online === false) {
-    return <Notice tone="info" text="মতামত পাঠাতে আগে Google দিয়ে লগইন করুন (সেটিং → নিচে লগইন)।" />;
+    return <Notice tone="info" text="মতামত পাঠাতে Google লগইন প্রয়োজন।" />;
   }
 
   return (

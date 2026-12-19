@@ -142,7 +142,7 @@ export function ProfileHero() {
         </View>
         <Text style={st.qrName}>{p.name || ''}</Text>
         <Text style={st.qrCode}>{code ?? ''}</Text>
-        <Text style={[s.muted, { textAlign: 'center' }]}>দায়িত্বশীল এই QR স্ক্যান করে বা কোডটি লিখে আপনাকে চিনতে পারবেন।</Text>
+        <Text style={[s.muted, { textAlign: 'center' }]}>দায়িত্বশীল QR স্ক্যান বা কোড দিয়ে আপনাকে খুঁজে পাবেন।</Text>
       </View>
       <Btn title={copied ? 'কপি হয়েছে ✓' : 'কোড কপি করুন'} kind="outline" onPress={async () => { if (code) { await Clipboard.setStringAsync(code); setCopied(true); } }} />
     </Dialog>
@@ -189,7 +189,7 @@ export function SettingsList() {
           <View style={[st.langIcon]}><Icon name="globe" size={20} color="#0A6A94" /></View>
           <View style={{ flex: 1 }}>
             <Text style={st.langTitle}>{nt('অ্যাপের ভাষা', 'App language')}</Text>
-            <Text style={s.muted}>{'ইংরেজিতে শুধু মেনু ও সেটিংয়ের শিরোনাম বদলায়'}</Text>
+            <Text style={s.muted}>{'মেনু ও শিরোনাম'}</Text>
           </View>
           <View style={st.langSeg} accessibilityRole="radiogroup">
             {([['bn', 'বাংলা'], ['en', 'English']] as const).map(([id, label]) => {
@@ -229,7 +229,7 @@ export function SettingsList() {
       </Group>
 
       <Group title={nt('সংগঠন', 'Organisation')}>
-        <Row icon="tree" tint="#7C3AED" title={nt('সাংগঠনিক কাঠামো', 'Organisation structure')} sub={t('কেন্দ্র থেকে উপশাখা: ইউনিট, দায়িত্বশীল ও জনশক্তি', 'From centre to sub-unit: units, leaders and members')} onPress={() => nav.go({ name: 'org' })} />
+        <Row icon="tree" tint="#7C3AED" title={nt('সাংগঠনিক কাঠামো', 'Organisation structure')} sub={t('ইউনিট, দায়িত্বশীল ও জনশক্তি', 'From centre to sub-unit: units, leaders and members')} onPress={() => nav.go({ name: 'org' })} />
         <Row icon="users" tint="#7C3AED" title={nt('যাঁরা সিগনেচার দিয়েছেন', 'People who signed')} sub={t.n(Object.keys(signers).length) + t(' জন', ' people')} onPress={() => nav.go({ name: 'settings', section: 'signers' })} last />
       </Group>
 
@@ -260,7 +260,7 @@ export function SettingsList() {
           icon="lock"
           tint="#B45309"
           title={nt('অ্যাপ লক', 'App lock')}
-          sub={lock.enabled ? t('চালু: খুলতে আঙুলের ছাপ, চেহারা বা পিন লাগবে', 'On: fingerprint, face or PIN needed to open') : t('বন্ধ: চালু করলে অন্য কেউ আপনার রিপোর্ট খুলতে পারবে না', 'Off: turn on so nobody else can open your reports')}
+          sub={lock.enabled ? t('চালু · আঙুলের ছাপ, চেহারা বা পিন', 'On: fingerprint, face or PIN needed to open') : t('বন্ধ', 'Off: turn on so nobody else can open your reports')}
           onPress={() => toggleLock(!lock.enabled)}
           right={<Switch value={lock.enabled} onValueChange={toggleLock} trackColor={{ true: C.blue, false: C.line }} thumbColor={C.white} accessibilityLabel={t('অ্যাপ লক', 'App lock')} />}
           last
@@ -282,7 +282,7 @@ export function SettingsList() {
       </View>
 
       <Dialog visible={asking} onClose={() => setAsking(false)} title={t('লগআউট করবেন?', 'Log out?')}>
-        <Text style={st.text}>{t('আপনার রিপোর্ট এই ফোনেই থাকবে। আবার লগইন করলে একই পরিচয় কোড ফিরে পাবেন।', 'Your reports stay on this phone. Sign in again to get the same ID code back.')}</Text>
+        <Text style={st.text}>{t('রিপোর্ট এই ফোনে থাকবে। আবার লগইন করলে একই পরিচয় কোড পাবেন।', 'Your reports stay on this phone. Sign in again to get the same ID code back.')}</Text>
         <Btn title={t('লগআউট', 'Log out')} onPress={() => { setAsking(false); signOut(); }} />
         <Btn kind="outline" title={t('থাক', 'Cancel')} onPress={() => setAsking(false)} />
       </Dialog>
@@ -375,7 +375,7 @@ function SignForm() {
       <View style={{ gap: 6 }}>
         <Text style={s.label}>সিগনেচারে যা লেখা থাকবে</Text>
         <TextInput value={signText} onChangeText={setText} placeholder="যেমন: Shahin" accessibilityLabel="সিগনেচারের লেখা" style={s.input} />
-        <Text style={s.muted}>এই ফন্টগুলো ইংরেজি অক্ষরের; বাংলায় লিখলে সাধারণ অক্ষরে দেখাবে।</Text>
+        <Text style={s.muted}>শুধু ইংরেজি অক্ষরে প্রযোজ্য।</Text>
       </View>
       <View style={s.grid} accessibilityRole="radiogroup">
         {SIGN_FONTS.map((f) => {
@@ -417,15 +417,15 @@ function LogoPicker() {
     setBusy(false);
     setNote(
       iconChanged
-        ? 'লোগো বদলেছে। ফোনের হোম স্ক্রিনের আইকন কয়েক সেকেন্ডের মধ্যে বদলে যাবে; কিছু ফোনে অ্যাপ একবার বন্ধ হয়ে যেতে পারে।'
-        : 'অ্যাপের ভেতরের লোগো বদলেছে। এই ফোনে হোম স্ক্রিনের আইকন বদলানো যায়নি।'
+        ? 'লোগো বদলেছে। হোম স্ক্রিনের আইকন কিছুক্ষণের মধ্যে বদলাবে।'
+        : 'লোগো বদলেছে। এই ফোনে হোম স্ক্রিনের আইকন বদলানো যায়নি।'
     );
   };
 
   return (
     <>
       <Card>
-        <Text style={st.text}>একটি লোগো বেছে নিন। হোম পেজ, লগইন পাতা ও ফোনের হোম স্ক্রিনের আইকন — সব জায়গায় এটি বসবে।</Text>
+        <Text style={st.text}>অ্যাপ ও হোম স্ক্রিন আইকনের লোগো</Text>
         <View style={{ gap: 12 }} accessibilityRole="radiogroup">
           {LOGOS.map((l) => {
             const on = l.id === current;
@@ -474,7 +474,7 @@ function UpdatePage() {
           ))}
         </View>
       ) : null}
-      <Text style={[s.muted, { textAlign: 'center' }]}>নতুন সংস্করণ এলে এখানে লাল বিন্দু দেখাবে, আর ফোনে নোটিফিকেশন যাবে।</Text>
+      <Text style={[s.muted, { textAlign: 'center' }]}>নতুন সংস্করণ এলে নোটিফিকেশন পাবেন।</Text>
     </Card>
   );
 }
@@ -484,7 +484,7 @@ function ThemePicker() {
   const setTheme = useSetTheme();
   return (
     <Card>
-      <Text style={st.text}>অ্যাপের চেহারা বেছে নিন। চাপ দিলেই পুরো অ্যাপে বদলে যায়।</Text>
+      <Text style={st.text}>অ্যাপের থিম</Text>
       <View style={{ gap: 12 }} accessibilityRole="radiogroup">
         {THEMES.map((t) => {
           const on = t.id === current;
@@ -568,7 +568,7 @@ function Backup() {
     });
 
   if (!authConfigured || !DRIVE_BACKUP) {
-    return <Notice text="সার্ভার যুক্ত না থাকায় ব্যাকআপ এখন বন্ধ। লগইন চালু হলে এখান থেকে ব্যাকআপ নেওয়া যাবে।" />;
+    return <Notice text="সার্ভার যুক্ত নেই, ব্যাকআপ বন্ধ।" />;
   }
 
   return (
@@ -632,11 +632,11 @@ function Backup() {
           ) : null}
           {auto.wanted && !auto.linked ? (
             <>
-              <Text style={st.hint}>Google দিয়ে একবার Drive সংযুক্ত করুন। এরপর আর কখনো লগইন বা সংযোগ লাগবে না, প্রতিদিন নিজে থেকেই ব্যাকআপ যাবে।</Text>
+              <Text style={st.hint}>স্বয়ংক্রিয় ব্যাকআপের জন্য Google Drive সংযুক্ত করুন।</Text>
             </>
           ) : null}
           {auto.on && !auto.background ? (
-            <Text style={st.hint}>ফোনে ব্যাটারি সেভার বা "ব্যাকগ্রাউন্ড রিফ্রেশ" বন্ধ থাকায় অ্যাপ বন্ধ অবস্থায় ব্যাকআপ দেরিতে হতে পারে। অ্যাপ খুললেই বাকি ব্যাকআপ সঙ্গে সঙ্গে হয়ে যাবে।</Text>
+            <Text style={st.hint}>ব্যাটারি সেভার চালু থাকলে ব্যাকআপ দেরিতে হতে পারে।</Text>
           ) : null}
           {auto.last ? (
             <Text style={[s.muted, { color: auto.last.ok ? '#047857' : '#B91C1C' }]}>
@@ -644,19 +644,17 @@ function Backup() {
             </Text>
           ) : null}
           {auto.on ? (
-            <Text style={[s.link, { alignSelf: 'flex-start' }]} onPress={() => run('সংযোগ পরীক্ষা হচ্ছে…', async () => { await testDrive(); setNote('✓ সংযোগ ঠিক আছে — স্বয়ংক্রিয় ব্যাকআপ চলবে।'); })}>
+            <Text style={[s.link, { alignSelf: 'flex-start' }]} onPress={() => run('সংযোগ পরীক্ষা হচ্ছে…', async () => { await testDrive(); setNote('✓ সংযোগ ঠিক আছে'); })}>
               সংযোগ পরীক্ষা করুন
             </Text>
           ) : null}
         </Card>
       ) : null}
 
-      <Card style={{ gap: 8 }}>
-        <Text style={st.text}>• ব্যাকআপ যায় আপনার নিজের Google Drive-এর লুকানো অ্যাপ-ফোল্ডারে। অন্য কেউ বা অন্য অ্যাপ এটি দেখতে পায় না।</Text>
-        <Text style={st.text}>• রিপোর্ট, পরিকল্পনা, প্রোফাইল, সিগনেচার আর পুরো সাংগঠনিক কাঠামো (ছবিসহ) ব্যাকআপে যায়।</Text>
-        <Text style={st.text}>• বেছে নেওয়া সময়ে ফোন বন্ধ থাকলে চালু হওয়ার পর, বা অ্যাপ খুললেই বাকি ব্যাকআপটা হয়ে যায়।</Text>
-        <Text style={st.text}>• Drive-এর সংযোগ নিজে থেকেই নবায়ন হয়। শুধু Google অ্যাকাউন্ট থেকে অনুমতি তুলে নিলে আবার সংযুক্ত করতে হবে।</Text>
-        <Text style={st.text}>• নতুন ফোনে লগইন করলে ব্যাকআপ নিজে থেকেই ফিরে আসে।</Text>
+      <Card style={{ gap: 6 }}>
+        <Text style={st.text}>• রিপোর্ট, পরিকল্পনা, প্রোফাইল, সিগনেচার ও সাংগঠনিক কাঠামো</Text>
+        <Text style={st.text}>• আপনার Google Drive-এর গোপন অ্যাপ-ফোল্ডারে সংরক্ষিত</Text>
+        <Text style={st.text}>• নতুন ফোনে লগইন করলে স্বয়ংক্রিয়ভাবে ফেরত আসে</Text>
       </Card>
 
       <Dialog visible={picking} onClose={() => setPicking(false)} title="কখন ব্যাকআপ হবে?">
@@ -674,7 +672,7 @@ function Backup() {
       </Dialog>
 
       <Dialog visible={asking} onClose={() => setAsking(false)} title="ব্যাকআপ থেকে ফিরিয়ে আনবেন?">
-        <Text style={st.text}>Drive-এর ব্যাকআপে যে মাসগুলো আছে, এই ফোনে সেই মাসগুলোর এখনকার লেখা বদলে যাবে। এটি আর ফেরানো যাবে না।</Text>
+        <Text style={st.text}>ব্যাকআপে থাকা মাসগুলোর বর্তমান লেখা প্রতিস্থাপিত হবে। এটি ফেরানো যাবে না।</Text>
         <Btn
           title="ফিরিয়ে আনুন"
           onPress={() => {

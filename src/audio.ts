@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { AudioPlayer, AudioStatus, createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import { downloadAny, localAudio } from './deen/net';
 
@@ -247,3 +247,47 @@ export function useAudio(): State & { current: Track | null } {
   return { ...s, current: s.queue[s.index] ?? null };
 }
 export const audioNow = () => state;
+
+/**
+ * অবস্থার শুধু একটি অংশ — সেটি বদলালেই আবার আঁকা হয় (প্রতি আধা সেকেন্ডের সময়-হালনাগাদে নয়)।
+ * বড় তালিকার পাতায় (সীরাহ) এটিই ব্যবহার করুন।
+ */
+export function useAudioPick<T>(pick: (s: State & { current: Track | null }) => T): T {
+  const pickRef = useRef(pick);
+  pickRef.current = pick;
+  const read = () => pickRef.current({ ...state, current: state.queue[state.index] ?? null });
+  const [v, setV] = useState<T>(read);
+  useEffect(() => {
+    let cur = read();
+    setV(cur);
+    const l = () => {
+      const n = read();
+      if (!Object.is(n, cur)) {
+        cur = n;
+        setV(n);
+      }
+    };
+    listeners.add(l);
+    return () => {
+      listeners.delete(l);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return v;
+}
+
+/** active না থাকলে (যেমন লুকানো প্লেয়ার) হালনাগাদ শোনে না — পর্দায় এলে আবার টাটকা */
+export function useAudioWhen(active: boolean): State & { current: Track | null } {
+  const sub = useCallback(
+    (l: () => void) => {
+      if (!active) return () => {};
+      listeners.add(l);
+      return () => {
+        listeners.delete(l);
+      };
+    },
+    [active]
+  );
+  const s = useSyncExternalStore(sub, () => state);
+  return { ...s, current: s.queue[s.index] ?? null };
+}

@@ -54,7 +54,7 @@ export default function HadithBook({ book, section }: { book: string; section?: 
               <Text style={st.h}>{t('আপনার অগ্রগতি', 'Your progress')}</Text>
               <Text style={s.muted}>{t.n(read.size) + ' / ' + t.n(b.total) + t(' হাদীস পড়েছেন', ' hadith read')}</Text>
               <View style={st.track}><View style={[st.fill, { width: ((Math.min(1, read.size / b.total) * 100) + '%') as `${number}%` }]} /></View>
-              {!b.bnText && t.lang === 'bn' ? <Text style={[s.muted, { color: C.amberText }]}>এই কিতাবের বাংলা অনুবাদ উৎসে নেই — ইংরেজি অনুবাদ দেখানো হবে।</Text> : null}
+              {!b.bnText && t.lang === 'bn' ? <Text style={[s.muted, { color: C.amberText }]}>বাংলা অনুবাদ নেই, ইংরেজি দেখানো হচ্ছে।</Text> : null}
             </View>
           }
           renderItem={({ item }) => {
@@ -119,7 +119,7 @@ function Section({ bookId, section }: { bookId: string; section: number }) {
       <Header title={t(b.bn, b.en)} subtitle={t('অধ্যায় ', 'Chapter ') + t.n(section) + ' · ' + title} onBack={nav.back} />
       {err ? (
         <View style={{ padding: 16, gap: 12 }}>
-          <Text style={st.p}>{t('অধ্যায়টি আনা যায়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।', 'Could not load this chapter. Check your connection and retry.')}</Text>
+          <Text style={st.p}>{t('অধ্যায়টি আনা যায়নি। ইন্টারনেট সংযোগ দেখুন।', 'Could not load this chapter. Check your connection and retry.')}</Text>
           <Btn title={t('আবার চেষ্টা করুন', 'Try again')} icon="refresh" onPress={load} />
         </View>
       ) : !rows ? (

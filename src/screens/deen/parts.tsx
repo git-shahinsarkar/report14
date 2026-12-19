@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Easing, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Svg, { Defs, LinearGradient, Polygon, Stop } from 'react-native-svg';
 import { addDays, dateKey } from '../../bn';
@@ -7,6 +7,10 @@ import { stop, useAudio, toggle } from '../../audio';
 import { DeenIcon, Icon, IconName } from '../../icons';
 import { useT } from '../../i18n';
 import { useNav } from '../../nav';
+import { addMini, openPlayer, playerDrag, playerDragEnd, playerDragStart, playerP, Rect } from '../../playerCtl';
+
+/** পূর্ণ প্লেয়ার খোলা শুরু হলেই ছোট বার লুকায় (তার হুবহু ছবিটাই তখন ফুলে ওঠে) */
+const hideOnOpen = playerP.interpolate({ inputRange: [0, 0.03], outputRange: [1, 0], extrapolate: 'clamp' });
 import { Day, DayMap, emptyDay, useStore } from '../../store';
 import { C, F, R } from '../../theme';
 import { Dialog, useGlass, useTabSpace } from '../../ui';
@@ -90,17 +94,17 @@ export function OcrBadge({ compact }: { compact?: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Pressable onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel={t('সতর্কতা: এই অনুবাদ OCR করে তোলা, ভুল থাকতে পারে। বিস্তারিত দেখুন', 'Warning: this translation was OCRed and may contain mistakes. See details')} hitSlop={6} style={[st.ocr, compact && { paddingHorizontal: 8 }]}>
+      <Pressable onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel={t('OCR অনুবাদ · ভুল থাকতে পারে', 'Warning: this translation was OCRed and may contain mistakes. See details')} hitSlop={6} style={[st.ocr, compact && { paddingHorizontal: 8 }]}>
         <Icon name="alert" size={14} color={C.amberLine} width={2.2} />
         <Text style={st.ocrText}>{compact ? 'OCR' : t('OCR · ভুল থাকতে পারে', 'OCR · may have errors')}</Text>
       </Pressable>
       <Dialog visible={open} onClose={() => setOpen(false)} title={t('OCR করা অনুবাদ', 'OCRed translation')}>
         <View style={st.ocrBox}>
           <Icon name="alert" size={22} color={C.amberLine} width={2} />
-          <Text style={st.ocrBoxText}>{t('এই অনুবাদটি ছাপা বইয়ের ছবি থেকে সফটওয়্যার (OCR) দিয়ে লেখায় রূপান্তর করা হয়েছে।', 'This translation was converted from images of a printed book into text using software (OCR).')}</Text>
+          <Text style={st.ocrBoxText}>{t('এই অনুবাদ ছাপা বই থেকে OCR-এ রূপান্তরিত।', 'This translation was converted from images of a printed book into text using software (OCR).')}</Text>
         </View>
-        <Text style={st.ocrP}>{t('তাই কোথাও কোথাও বানান ভুল, অক্ষর বাদ পড়া বা শব্দ ভেঙে যাওয়া থাকতে পারে। অর্থ বুঝতে কোনো সন্দেহ হলে মূল ছাপা অনুবাদ বা অন্য নির্ভরযোগ্য অনুবাদের সাথে মিলিয়ে নিন।', 'So in places there may be spelling mistakes, missing letters or broken words. If anything is unclear, compare with the printed original or another reliable translation.')}</Text>
-        <Text style={st.ocrP}>{t('কুরআনের আরবি লেখায় এর প্রভাব নেই — এটি শুধু এই অনুবাদের জন্য।', 'The Arabic Quran text is not affected — this applies only to this translation.')}</Text>
+        <Text style={st.ocrP}>{t('বানান ভুল থাকতে পারে। সন্দেহ হলে মূল অনুবাদ দেখুন।', 'So in places there may be spelling mistakes, missing letters or broken words. If anything is unclear, compare with the printed original or another reliable translation.')}</Text>
+        <Text style={st.ocrP}>{t('আরবি পাঠে এর প্রভাব নেই।', 'The Arabic Quran text is not affected — this applies only to this translation.')}</Text>
         <Text style={[st.ocrP, { color: C.muted }]}>{t('উৎস: fawazahmed0/quran-api', 'Source: fawazahmed0/quran-api')}</Text>
       </Dialog>
     </>
@@ -155,35 +159,72 @@ export function useMiniBottom(): number {
 export function MiniPlayer({ kind, bottom }: { kind: 'quran' | 'seerah'; bottom: number }) {
   const a = useAudio();
   const nav = useNav();
-  const t = useT();
   const show = !!a.current && a.current.kind === kind;
   const rise = useRef(new Animated.Value(0)).current;
+  const fade = useMemo(() => Animated.multiply(rise, hideOnOpen), [rise]);
+  const box = useRef<React.ComponentRef<typeof View>>(null);
+  const rect = useRef<Rect | null>(null);
+  const dragging = useRef(false);
   useEffect(() => {
     if (show) Animated.spring(rise, { toValue: 1, useNativeDriver: true, damping: 16, stiffness: 200 }).start();
     else rise.setValue(0);
   }, [show, rise]);
+  // সীরাহ: বারটিই ফুলে পূর্ণ প্লেয়ার হয় (চাপলে বা ধরে ওপরে টানলে)
+  const measure = (then: (r: Rect) => void) => box.current?.measureInWindow((x, y, w, h) => then({ x, y, w, h }));
+  // বন্ধ করার সময় প্লেয়ার এই বারে ফিরে আসবে
+  useEffect(() => {
+    if (kind !== 'seerah' || !show) return;
+    return addMini((cb) => (box.current ? box.current.measureInWindow((x, y, w, h) => cb({ x, y, w, h })) : cb(null)));
+  }, [kind, show]);
+  const pan = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_, g) => kind === 'seerah' && g.dy < -8 && Math.abs(g.dy) > Math.abs(g.dx) * 1.2,
+        onPanResponderGrant: () => {
+          dragging.current = false;
+          measure((r) => {
+            rect.current = r;
+            dragging.current = true;
+            playerDragStart(r);
+          });
+        },
+        onPanResponderMove: (_, g) => {
+          if (dragging.current && rect.current) playerDrag(-g.dy / Math.max(1, rect.current.y));
+        },
+        onPanResponderRelease: (_, g) => {
+          if (dragging.current) playerDragEnd(-g.dy > 80 || g.vy < -0.6);
+          dragging.current = false;
+        },
+        onPanResponderTerminate: () => {
+          if (dragging.current) playerDragEnd(false);
+          dragging.current = false;
+        },
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [kind]
+  );
   if (!show || !a.current) return null;
   const pct = a.duration > 0 ? Math.min(1, a.time / a.duration) : 0;
   const open = () => {
-    if (kind === 'seerah') nav.go({ name: 'seerahPlayer' });
+    if (kind === 'seerah') measure((r) => openPlayer(r));
     else {
       const [s, ay] = (a.current?.ref ?? '1:1').split(':').map(Number);
       if (s >= 1 && s <= 114) nav.go({ name: 'quranRead', surah: s, ayah: ay });
     }
   };
   return (
-    <Animated.View style={[st.mini, { bottom, opacity: rise, transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [30, 0] }) }] }]}>
-      <Pressable style={st.miniMain} onPress={open} accessibilityRole="button" accessibilityLabel={a.current.title}>
+    <Animated.View ref={box} collapsable={false} {...pan.panHandlers} style={[st.mini, { bottom, opacity: fade, transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [30, 0] }) }] }]}>
+      <Pressable style={st.miniMain} onPress={open} accessibilityRole="button" accessibilityLabel={a.current.title} accessibilityHint={kind === 'seerah' ? 'পূর্ণ প্লেয়ার খুলবে' : undefined}>
         <PentaMark size={44} radius={12}><Icon name={kind === 'seerah' ? 'headphones' : 'play'} size={18} color={C.white} width={2} /></PentaMark>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={st.miniTitle} numberOfLines={1}>{a.current.title}</Text>
           <Text style={st.miniSub} numberOfLines={1}>{a.current.artist}</Text>
         </View>
       </Pressable>
-      <Pressable onPress={stop} accessibilityRole="button" accessibilityLabel={t('প্লেয়ার বন্ধ করুন', 'Close player')} hitSlop={6} style={st.miniClose}>
+      <Pressable onPress={stop} accessibilityRole="button" accessibilityLabel="প্লেয়ার বন্ধ করুন" hitSlop={6} style={st.miniClose}>
         <Icon name="close" size={18} color={C.muted} width={2.2} />
       </Pressable>
-      <Pressable onPress={toggle} accessibilityRole="button" accessibilityLabel={a.playing ? t('থামান', 'Pause') : t('চালান', 'Play')} style={st.miniBtn}>
+      <Pressable onPress={toggle} accessibilityRole="button" accessibilityLabel={a.playing ? 'থামান' : 'চালান'} style={st.miniBtn}>
         <Icon name={a.playing ? 'pause' : 'play'} size={18} color={C.white} />
       </Pressable>
       <View style={[st.miniBar, { width: (pct * 100 + '%') as `${number}%` }]} />

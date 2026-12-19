@@ -68,7 +68,7 @@ export function BoardTab({ H: hero }: { H: HeroData }) {
         <Card>
           <Orb icon="tree" size={46} />
           <Text style={hs.h2}>কাঠামোর সাথে যুক্ত নন</Text>
-          <Text style={hs.p}>দায়িত্বশীলের সাংগঠনিক কাঠামোতে যুক্ত হলে এখানে নিজের ইউনিট ও সংগঠনের লিডারবোর্ড আর দলের ফজরের হার দেখাবে।</Text>
+          <Text style={hs.p}>সাংগঠনিক কাঠামোয় যুক্ত হলে ইউনিটের লিডারবোর্ড দেখাবে।</Text>
           <Btn kind="soft" title="সারা দেশের লিডারবোর্ড দেখুন" icon="globe" onPress={() => setScope('all')} />
         </Card>
       ) : (
@@ -139,7 +139,7 @@ function TopList({ b }: { b: Board }) {
     return (
       <Card>
         <Text style={hs.h3}>এখনো কেউ নেই</Text>
-        <Text style={hs.small}>প্রথম হিরো হয়ে যান — আজকের সফল দিন দিয়েই শুরু।</Text>
+        <Text style={hs.small}>এখনো কেউ নেই।</Text>
       </Card>
     );
   }
@@ -240,7 +240,7 @@ export function CampaignTab({ H: hero }: { H: HeroData }) {
       <Card>
         <Orb icon="gift" size={46} />
         <Text style={hs.h2}>এখন কোনো ক্যাম্পেইন নেই</Text>
-        <Text style={hs.p}>রমজান, শীতের ফজর বা বিশেষ মৌসুমে ক্যাম্পেইন এখানে আসবে। ততদিন প্রতিদিনের সফল দিন জমাতে থাকুন।</Text>
+        <Text style={hs.p}>চলমান কোনো ক্যাম্পেইন নেই।</Text>
       </Card>
     );
   const today = hero.today;
@@ -305,7 +305,7 @@ export function CampaignTab({ H: hero }: { H: HeroData }) {
           </Card>
         );
       })}
-      <Text style={[hs.small, { textAlign: 'center' }]}>অংশ নিতে কোনো টাকা লাগে না। লক্ষ্য পূরণকারীদের মধ্য থেকে লটারিতে বিজয়ী বাছাই হয়।</Text>
+      <Text style={[hs.small, { textAlign: 'center' }]}>অংশগ্রহণ বিনামূল্যে। লক্ষ্য পূরণকারীদের মধ্যে লটারি।</Text>
     </>
   );
 }

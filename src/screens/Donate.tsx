@@ -102,8 +102,8 @@ export default function Donate() {
             </View>
           </View>
 
-          {!remote.donateEps ? <Notice tone="info" text="অনলাইন ডোনেশন এখন বন্ধ আছে। কিছুক্ষণ পরে আবার দেখুন।" /> : null}
-          {online === false ? <Notice tone="info" icon="lock" text="ডোনেশন করতে আগে Google দিয়ে লগইন করুন (সেটিং → অ্যাকাউন্ট)।" /> : null}
+          {!remote.donateEps ? <Notice tone="info" text="অনলাইন ডোনেশন এখন বন্ধ।" /> : null}
+          {online === false ? <Notice tone="info" icon="lock" text="ডোনেশনের জন্য Google লগইন প্রয়োজন।" /> : null}
 
           <View style={st.card}>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
@@ -138,15 +138,15 @@ export default function Donate() {
             </Pressable>
           </View>
 
-          <RNImage source={EPS_FOOTER} resizeMode="contain" style={st.footer} accessibilityLabel="EPS দিয়ে বিকাশ, নগদ, রকেট, কার্ডসহ নানা মাধ্যমে পেমেন্ট" />
+          <RNImage source={EPS_FOOTER} resizeMode="contain" style={st.footer} accessibilityLabel="বিকাশ, নগদ, রকেট ও কার্ড" />
           <View style={st.secure}>
             <Icon name="lock" size={14} width={2} color="#15803D" />
-            <Text style={st.secureText}>পেমেন্ট হয় EPS-এর নিরাপদ পাতায়। আপনার কার্ড, পিন বা OTP অ্যাপ কখনো দেখে না; টাকার অঙ্ক সার্ভারে যাচাই হয়।</Text>
+            <Text style={st.secureText}>EPS-এর নিরাপদ পেমেন্ট পাতা</Text>
           </View>
           {result ? (
             <Notice
               tone={result.status === 'failed' ? 'error' : result.status === 'cancelled' ? 'info' : 'warn'}
-              text={result.status === 'cancelled' ? 'পেমেন্ট বাতিল করা হয়েছে। চাইলে আবার চেষ্টা করুন।' : result.status === 'failed' ? 'পেমেন্ট সফল হয়নি। আবার চেষ্টা করুন।' : 'পেমেন্টের ফল এখনো আসেনি। কিছুক্ষণ পরে আবার দেখুন।'}
+              text={result.status === 'cancelled' ? 'পেমেন্ট বাতিল হয়েছে।' : result.status === 'failed' ? 'পেমেন্ট সফল হয়নি। আবার চেষ্টা করুন।' : 'পেমেন্ট যাচাই চলছে। পরে দেখুন।'}
             />
           ) : null}
           {error ? <Notice tone="error" text={error} /> : null}

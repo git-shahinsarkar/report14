@@ -270,7 +270,7 @@ export function OrgSendScreen({ unitId, preset, prefill }: { unitId?: string; pr
       <View style={s.screen}>
         <Header title="বার্তা পাঠান" onBack={nav.back} />
         <View style={{ padding: 16 }}>
-          <Notice text="আগে সাংগঠনিক কাঠামো তৈরি করুন; তারপর এখান থেকে কাঠামোর সবাইকে বার্তা পাঠাতে পারবেন।" />
+          <Notice text="বার্তা পাঠাতে আগে সাংগঠনিক কাঠামো তৈরি করুন।" />
         </View>
       </View>
     );
@@ -348,11 +348,10 @@ export function OrgSendScreen({ unitId, preset, prefill }: { unitId?: string; pr
             <Stat icon="close" label="বাদ গেছে" value={bn((out.res?.skipped ?? 0) + ch.none.length) + ' জন'} tone="#64748B" />
           </View>
           {out.err ? <Notice text={out.err} /> : null}
-          {out.res?.skipped ? <Text style={s.muted}>বাদ পড়া মানুষেরা হয়তো সদস্যপদ ছেড়েছেন বা কাঠামো থেকে সরানো হয়েছে।</Text> : null}
           {ch.none.length ? <Text style={s.muted}>{bn(ch.none.length)} জনের ফোন নম্বর নেই এবং অ্যাপেও যুক্ত নন — তাঁদের কাছে বার্তা যায়নি।</Text> : null}
           {out.sms === 'unavailable' && ch.numbers.length ? (
             <>
-              <Text style={s.muted}>এই ফোনে SMS পাঠানোর ব্যবস্থা নেই। নম্বর ও বার্তা কপি করে অন্য ফোন থেকে পাঠাতে পারেন।</Text>
+              <Text style={s.muted}>এই ফোনে SMS সুবিধা নেই। নম্বর ও বার্তা কপি করে পাঠান।</Text>
               <Btn
                 kind="outline"
                 title="নম্বর ও বার্তা কপি করুন"
@@ -453,25 +452,25 @@ export function OrgSendScreen({ unitId, preset, prefill }: { unitId?: string; pr
             {linkOn ? (
               <View style={{ gap: 6 }}>
                 <TextInput value={draft.link} onChangeText={(t) => setDraft((d) => ({ ...d, link: t.trim().slice(0, 500) }))} placeholder="https://…" placeholderTextColor="#8AA0AE" autoCapitalize="none" autoCorrect={false} keyboardType="url" style={[s.input, linkBad && { borderColor: '#DC2626' }]} />
-                {linkBad ? <Text style={st.err}>শুধু https:// দিয়ে শুরু হওয়া সঠিক লিংক চলে।</Text> : link ? <Text style={st.ok}>✓ {hostOf(link)}</Text> : null}
+                {linkBad ? <Text style={st.err}>https:// দিয়ে শুরু হওয়া লিংক দিন।</Text> : link ? <Text style={st.ok}>✓ {hostOf(link)}</Text> : null}
               </View>
             ) : null}
           </Card>
 
           <Card style={{ gap: 12 }}>
             <Text style={st.cardHead}>কীভাবে পৌঁছাবে</Text>
-            <DeliveryRow icon="inbox" color="#0A6A94" title={'অ্যাপে ও নোটিফিকেশনে — ' + bn(ch.app.length) + ' জন'} sub="যাঁরা কোড দিয়ে আপনার কাঠামোয় যুক্ত হয়েছেন" />
+            <DeliveryRow icon="inbox" color="#0A6A94" title={'অ্যাপে ও নোটিফিকেশনে — ' + bn(ch.app.length) + ' জন'} sub="অ্যাপে যুক্ত সদস্য" />
             {ch.sms.length ? (
               <DeliveryRow
                 icon="chat"
                 color="#B45309"
                 title={'SMS-এ — ' + bn(ch.sms.length) + ' জন'}
-                sub={'অ্যাপে নেই; ফোনের SMS অ্যাপ খুলবে, আপনি "পাঠান" চাপবেন' + (draft.photo ? '। ছবি SMS-এ যায় না' : '')}
+                sub={'অ্যাপে নেই · SMS অ্যাপ খুলবে' + (draft.photo ? ' · ছবি যাবে না' : '')}
                 right={<Switch value={useSms} onValueChange={setUseSms} trackColor={{ true: C.blue, false: C.line }} thumbColor={C.white} accessibilityLabel="SMS-এ পাঠান" />}
               />
             ) : null}
             {ch.none.length ? <DeliveryRow icon="close" color="#94A3B8" title={bn(ch.none.length) + ' জন পাবেন না'} sub="অ্যাপে যুক্ত নন, ফোন নম্বরও নেই" /> : null}
-            {online === false && ch.app.length ? <Notice text="অ্যাপে পাঠাতে লগইন লাগে। সেটিং থেকে Google দিয়ে লগইন করুন।" /> : null}
+            {online === false && ch.app.length ? <Notice text="অ্যাপে পাঠাতে Google লগইন প্রয়োজন।" /> : null}
           </Card>
 
           {hasContent ? (
@@ -502,7 +501,6 @@ export function OrgSendScreen({ unitId, preset, prefill }: { unitId?: string; pr
           <Text style={st.confirmText}>
             {[ch.app.length ? '• অ্যাপে ' + bn(ch.app.length) + ' জন (নোটিফিকেশনসহ)' : '', useSms && ch.sms.length ? '• SMS-এ ' + bn(ch.sms.length) + ' জন' : ''].filter(Boolean).join('\n')}
           </Text>
-          <Text style={s.muted}>পাঠানোর পর অ্যাপের বার্তা আপনি নিজে সবার কাছ থেকে মুছে দিতে পারবেন।</Text>
           <Btn title="হ্যাঁ, পাঠান" onPress={doSend} />
           <Btn kind="outline" title="আরেকবার দেখি" onPress={() => setConfirm(false)} />
         </Dialog>
@@ -585,7 +583,7 @@ export function OrgSendScreen({ unitId, preset, prefill }: { unitId?: string; pr
         ) : (
           <UnitNode u={root} depth={0} tree={tree} sel={sel} setSel={setSel} open={open} toggleOpen={toggleOpen} />
         )}
-        {!everyone.length ? <Notice text="কাঠামোয় এখনো কোনো দায়িত্বশীল বা জনশক্তি নেই।" /> : null}
+        {!everyone.length ? <Notice text="কাঠামোয় কেউ নেই।" /> : null}
       </ScrollView>
       <BottomBar>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
@@ -698,7 +696,7 @@ export function OrgMessagesScreen({ tab: initial }: { tab?: 'in' | 'out' }) {
     setErr('');
     try {
       if (!(await loggedIn())) {
-        setErr('বার্তা দেখতে লগইন লাগে। সেটিং থেকে Google দিয়ে লগইন করুন।');
+        setErr('বার্তা দেখতে Google লগইন প্রয়োজন।');
         return;
       }
       if (tab === 'in') await refreshInbox();
@@ -741,12 +739,12 @@ export function OrgMessagesScreen({ tab: initial }: { tab?: 'in' | 'out' }) {
           list.length ? (
             list.map((m) => <InboxRow key={m.id} m={m} onPress={() => nav.go({ name: 'orgMsg', id: m.id })} />)
           ) : !busy ? (
-            <EmptyState icon="inbox" title="কোনো বার্তা নেই" sub="আপনার দায়িত্বশীল কাঠামো থেকে বার্তা পাঠালে এখানে আসবে, সঙ্গে নোটিফিকেশন।" />
+            <EmptyState icon="inbox" title="কোনো বার্তা নেই" sub="দায়িত্বশীলের পাঠানো বার্তা এখানে আসবে" />
           ) : null
         ) : sent?.length ? (
           sent.map((m) => <SentRow key={m.id} m={m} onPress={() => nav.go({ name: 'orgMsg', id: m.id })} />)
         ) : sent && !busy ? (
-          <EmptyState icon="megaphone" title="এখনো কিছু পাঠাননি" sub="কাঠামোর দায়িত্বশীল, জনশক্তি বা পুরো ইউনিটকে একসাথে লেখা, ছবি ও লিংক পাঠাতে পারেন।" />
+          <EmptyState icon="megaphone" title="এখনো কিছু পাঠাননি" sub="দায়িত্বশীল, জনশক্তি বা পুরো ইউনিটকে বার্তা পাঠান" />
         ) : null}
       </ScrollView>
       {owner ? (
@@ -881,7 +879,7 @@ export function OrgMsgScreen({ id }: { id: string }) {
     return (
       <View style={s.screen}>
         <Header title="বার্তা" onBack={nav.back} />
-        {state === 'loading' ? <ActivityIndicator style={{ marginTop: 50 }} color={C.blue} /> : <View style={{ padding: 16 }}><Notice text={state === 'gone' ? 'বার্তাটি আর নেই (হয়তো মুছে ফেলা হয়েছে)।' : err} /></View>}
+        {state === 'loading' ? <ActivityIndicator style={{ marginTop: 50 }} color={C.blue} /> : <View style={{ padding: 16 }}><Notice text={state === 'gone' ? 'বার্তাটি আর নেই।' : err} /></View>}
       </View>
     );
   }

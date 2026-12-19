@@ -61,7 +61,7 @@ export function People() {
               {note ? <Notice text={note} /> : null}
 
               <Group title={'আমার দায়িত্বশীল · ' + bn(leaders.length) + ' জন'}>
-                {leaders.length === 0 ? <Text style={st.empty}>এখনো কেউ যুক্ত নেই। নিচে দায়িত্বশীলের দেওয়া অস্থায়ী কোড লিখে যুক্ত হোন।</Text> : null}
+                {leaders.length === 0 ? <Text style={st.empty}>কেউ যুক্ত নেই</Text> : null}
                 {leaders.map((x, i) => (
                   <Row key={x.id} icon="user" title={x.name || 'নাম নেই'} sub={[place(x), x.info.duty].filter(Boolean).join(' · ') || x.code} onPress={() => setRemoving(x)} last={i === leaders.length - 1} />
                 ))}
@@ -69,7 +69,7 @@ export function People() {
 
               <Card>
                 <Text style={st.h}>দায়িত্বশীলের সঙ্গে যুক্ত হোন</Text>
-                <Text style={s.label}>দায়িত্বশীলের দেওয়া ৮ সংখ্যার অস্থায়ী কোড</Text>
+                <Text style={s.label}>৮ সংখ্যার কোড</Text>
                 <View style={{ flexDirection: 'row', gap: 10 }}>
                   <TextInput value={join} onChangeText={setJoin} keyboardType="number-pad" maxLength={9} placeholder="1234 5678" accessibilityLabel="অস্থায়ী কোড" style={[s.input, { flex: 1, letterSpacing: 2 }]} />
                   <Pressable
@@ -90,7 +90,7 @@ export function People() {
               </Card>
 
               <Group title={'আমার জনশক্তি · ' + bn(members.length) + ' জন'}>
-                {members.length === 0 ? <Text style={st.empty}>এখনো কেউ যুক্ত হননি। নিচ থেকে একটি অস্থায়ী কোড তৈরি করে তাঁদের দিন।</Text> : null}
+                {members.length === 0 ? <Text style={st.empty}>কেউ যুক্ত নেই</Text> : null}
                 {members.map((x, i) => (
                   <Row
                     key={x.id}
@@ -124,11 +124,11 @@ export function People() {
                   <View style={st.invite}>
                     <Text style={st.inviteLabel}>এই কোডটি জনশক্তিকে দিন</Text>
                     <Text selectable style={st.inviteCode}>{invite.code.slice(0, 4) + ' ' + invite.code.slice(4)}</Text>
-                    <Text style={st.inviteLabel}>মেয়াদ: {longDate(dateKey(expiry))}, {bn(two(expiry.getHours()) + ':' + two(expiry.getMinutes()))} পর্যন্ত · যতজন খুশি ব্যবহার করতে পারবেন</Text>
+                    <Text style={st.inviteLabel}>মেয়াদ: {longDate(dateKey(expiry))}, {bn(two(expiry.getHours()) + ':' + two(expiry.getMinutes()))} পর্যন্ত</Text>
                   </View>
                 ) : null}
                 <Btn title={busy ? 'অপেক্ষা করুন…' : invite ? 'নতুন কোড তৈরি করুন' : 'অস্থায়ী কোড তৈরি করুন'} disabled={busy} onPress={() => act(async () => setInvite(await createInvite(level, unit.trim())))} />
-                <Text style={s.muted}>কোড ২৪ ঘণ্টা চলে। নতুন কোড তৈরি করলে আগেরটি বাতিল হয়ে যায়।</Text>
+                <Text style={s.muted}>মেয়াদ ২৪ ঘণ্টা। নতুন কোডে আগেরটি বাতিল হয়।</Text>
               </Card>
             </>
           )}

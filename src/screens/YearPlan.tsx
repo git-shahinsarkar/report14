@@ -84,7 +84,7 @@ function YearForm({ year }: { year: number }) {
           <View style={st.statsIcon}><Icon name="trend" size={22} width={2.2} color="#FFFFFF" /></View>
           <View style={{ flex: 1 }}>
             <Text style={st.statsTitle}>বার্ষিক পরিকল্পনা বনাম অর্জন</Text>
-            <Text style={st.statsSub}>প্রতিটি লক্ষ্যের বিশ্লেষণ, পরিসংখ্যান ও শেয়ার</Text>
+            <Text style={st.statsSub}>বিশ্লেষণ ও পরিসংখ্যান</Text>
           </View>
           <Icon name="right" size={18} width={2.2} color="#B9DDEE" />
         </Pressable>

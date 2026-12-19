@@ -96,7 +96,7 @@ async function scheduleReminders(info: UpdateInfo): Promise<void> {
         const id = await Notifications.scheduleNotificationAsync({
           content: {
             title: last ? 'আজ থেকে আপডেট জরুরি' : 'নতুন সংস্করণ ' + u.latest + ' এসেছে',
-            body: last ? 'আপডেট না করলে অ্যাপ চালানো যাবে না। এখনই আপডেট করুন — আপনার রিপোর্ট ফোনেই থাকবে।' : 'নতুন সুবিধা পেতে অ্যাপটি আপডেট করে নিন।',
+            body: last ? 'চালিয়ে যেতে আপডেট প্রয়োজন। রিপোর্ট ফোনেই থাকবে।' : 'নতুন সুবিধা পেতে অ্যাপটি আপডেট করে নিন।',
             data: { action: 'update' },
             sound: 'default',
           },
@@ -212,7 +212,7 @@ export function UpdateBody({ info, onLater }: { info: UpdateInfo; onLater?: () =
         </View>
       ) : null}
       {forced ? (
-        <Text style={st.force}>এই সংস্করণটি আর চালানো যাবে না। চালিয়ে যেতে আপডেট করুন — আপনার রিপোর্ট ফোনেই থাকবে।</Text>
+        <Text style={st.force}>এই সংস্করণ আর সমর্থিত নয়। রিপোর্ট ফোনেই থাকবে।</Text>
       ) : daysLeft > 0 ? (
         <Text style={st.soon}>{bn(daysLeft)} দিন পর থেকে আপডেট ছাড়া অ্যাপ চালানো যাবে না</Text>
       ) : null}

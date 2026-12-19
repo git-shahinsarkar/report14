@@ -106,7 +106,7 @@ export default function Home() {
             </>
           ) : (
             <>
-              <Text style={s.muted}>মাসের পরিকল্পনা দিলে এখানে প্রতিটি কাজের অগ্রগতি, ঘাটতি আর প্রতিদিন কত লাগবে তা দেখাবে।</Text>
+              <Text style={s.muted}>মাসিক পরিকল্পনা যোগ করুন।</Text>
               <Btn kind="outline" title="মাসিক পরিকল্পনা ঠিক করুন" onPress={() => nav.go({ name: 'plan' })} />
             </>
           )}

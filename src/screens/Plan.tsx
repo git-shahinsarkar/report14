@@ -95,7 +95,7 @@ function YearPlanLink() {
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={st.yearKicker}>পুরো বছর এক নজরে</Text>
         <Text style={st.yearTitle}>বার্ষিক পরিকল্পনা</Text>
-        <Text style={st.yearSub}>বছরের লক্ষ্য ঠিক করুন, মাসে মাসে কতটা এগোল দেখুন</Text>
+        <Text style={st.yearSub}>বার্ষিক লক্ষ্য ও অগ্রগতি</Text>
       </View>
       <View style={st.yearGo}>
         <Icon name="right" size={16} width={2.6} color={C.white} />

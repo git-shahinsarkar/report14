@@ -52,7 +52,7 @@ export async function googleLogin(): Promise<string | null> {
     },
   });
   // লগইনের পাতা অবশ্যই আমাদের নিজের সার্ভারের হতে হবে
-  if (error || !data.url || !data.url.startsWith(SUPABASE_URL + '/')) return 'লগইন শুরু করা যায়নি। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।';
+  if (error || !data.url || !data.url.startsWith(SUPABASE_URL + '/')) return 'লগইন করা যায়নি। ইন্টারনেট সংযোগ দেখুন।';
   const result = await WebBrowser.openAuthSessionAsync(data.url, REDIRECT);
   if (result.type !== 'success' || !result.url.startsWith(REDIRECT)) return 'লগইন বাতিল হয়েছে।';
   const code = /[?&]code=([^&#]+)/.exec(result.url)?.[1];

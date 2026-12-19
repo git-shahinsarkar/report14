@@ -84,7 +84,7 @@ export function LockProvider({ children }: { children: React.ReactNode }) {
     async (on: boolean): Promise<string | null> => {
       try {
         if ((await LocalAuthentication.getEnrolledLevelAsync()) === LocalAuthentication.SecurityLevel.NONE) {
-          return 'আগে ফোনের সেটিংস থেকে স্ক্রিন লক (পিন, প্যাটার্ন বা আঙুলের ছাপ) চালু করুন।';
+          return 'আগে ফোনে স্ক্রিন লক চালু করুন।';
         }
       } catch {
         return 'এই ফোনে অ্যাপ লক ব্যবহার করা যাচ্ছে না।';
@@ -118,7 +118,7 @@ export function LockProvider({ children }: { children: React.ReactNode }) {
                 <Icon name="lock" size={34} color={C.sky} width={2} />
               </View>
               <Text style={st.title}>অ্যাপ লক করা আছে</Text>
-              <Text style={st.sub}>আপনার রিপোর্ট দেখতে ফোনের আঙুলের ছাপ, চেহারা বা পিন দিয়ে পরিচয় নিশ্চিত করুন।</Text>
+              <Text style={st.sub}>পরিচয় নিশ্চিত করুন।</Text>
               <Pressable onPress={unlock} accessibilityRole="button" style={st.btn}>
                 <Text style={st.btnText}>আনলক করুন</Text>
               </Pressable>

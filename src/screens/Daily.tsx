@@ -150,10 +150,10 @@ function UsageGuide() {
   );
   return (
     <View style={{ gap: 12 }}>
-      <Text style={s.muted}>সোশ্যাল মিডিয়ার সময় ফোনের স্ক্রিন টাইম থেকে নিজে নিজে আসে। এর জন্য একবার "Usage access" অনুমতি চালু করতে হয় — না দিলে দৈনিক রিপোর্ট সংরক্ষণ হবে না।</Text>
-      {step('১', 'নিচের "সেটিংস খুলুন" চাপুন — ফোনের "Usage access" তালিকা খুলবে')}
-      {step('২', 'তালিকা থেকে "ব্যক্তিগত রিপোর্ট" খুঁজে চাপুন')}
-      {step('৩', '"Permit usage access" সুইচ চালু করে পেছনে ফিরে আসুন')}
+      <Text style={s.muted}>সোশ্যাল মিডিয়ার সময় স্ক্রিন টাইম থেকে নেওয়া হয়। এজন্য "Usage access" অনুমতি প্রয়োজন।</Text>
+      {step('১', '"সেটিংস খুলুন" চাপুন')}
+      {step('২', '"ব্যক্তিগত রিপোর্ট" নির্বাচন করুন')}
+      {step('৩', '"Permit usage access" চালু করে ফিরে আসুন')}
       <View style={st.gPhone} accessible accessibilityLabel="উদাহরণ: Usage access তালিকায় ব্যক্তিগত রিপোর্টের সুইচ চালু">
         <View style={st.gBar}>
           <Icon name="left" size={16} width={2.2} color={C.navy} />
@@ -360,8 +360,8 @@ function Form({ date, saved }: { date: string; saved: Day | undefined }) {
           </View>
           <Text style={s.muted}>
             {namazDoc.on === '1'
-              ? 'জামায়াতের সময়ের ভেতরে চাপলে জামায়াত; সময়ের বাইরে একাকী → কাজা → জোরপূর্বক জামায়াত'
-              : 'চাপ দিলে বদলাবে: জামায়াত → একাকী → কাজা'}
+              ? 'সময়মতো: জামায়াত · পরে: একাকী → কাজা → জামায়াত'
+              : 'চাপুন: জামায়াত → একাকী → কাজা'}
           </Text>
           {pending.map((x) => (
             <Pressable key={x.kind + x.i} onPress={() => setReasons(true)} accessibilityRole="button" style={[st.alert, { borderLeftColor: REASON_LOOK[x.kind].color }]}>
@@ -392,7 +392,7 @@ function Form({ date, saved }: { date: string; saved: Day | undefined }) {
           <CardTitle icon="phone" title="সোশ্যাল মিডিয়া" />
           {!socialSupported ? (
             <>
-              <Text style={s.muted}>এই ফোনে স্ক্রিন টাইম নিজে নিজে পড়া যায় না, তাই সময়টি হাতে লিখুন।</Text>
+              <Text style={s.muted}>এই ফোনে স্ক্রিন টাইম পাওয়া যায় না। সময় লিখুন।</Text>
               <View style={s.grid}>
                 <Stepper label="সময় · ঘণ্টা" step={0.5} value={day.v.soc || 0} onChange={(v) => setV('soc', v)} />
               </View>
@@ -410,11 +410,11 @@ function Form({ date, saved }: { date: string; saved: Day | undefined }) {
                 <Text style={st.socTotal}>{day.soc ? minutesText(day.soc.total) : '—'}</Text>
                 <View style={st.lockRow}>
                   <Icon name="lock" size={16} color={C.muted} />
-                  <Text style={s.muted}>স্ক্রিন টাইম থেকে নিজে আসে · বদলানো যায় না</Text>
+                  <Text style={s.muted}>স্ক্রিন টাইম থেকে স্বয়ংক্রিয়</Text>
                 </View>
               </View>
-              {!day.soc ? <Text style={s.muted}>এই দিনের স্ক্রিন টাইম ফোনে আর পাওয়া যাচ্ছে না।</Text> : null}
-              {day.soc && apps.length === 0 ? <Text style={s.muted}>এই দিনে কোনো সোশ্যাল মিডিয়া ব্যবহার পাওয়া যায়নি।</Text> : null}
+              {!day.soc ? <Text style={s.muted}>এই দিনের স্ক্রিন টাইম পাওয়া যায়নি।</Text> : null}
+              {day.soc && apps.length === 0 ? <Text style={s.muted}>এই দিনে সোশ্যাল মিডিয়া ব্যবহার নেই।</Text> : null}
               {apps.map(([pkg, min]) => (
                 <View key={pkg} style={st.appRow}>
                   <Text style={st.appName}>{SOCIAL_APPS[pkg] ?? pkg}</Text>
@@ -459,12 +459,12 @@ function Form({ date, saved }: { date: string; saved: Day | undefined }) {
       <Dialog visible={askPerm} onClose={() => setAskPerm(false)} title="আগে অনুমতি দিন">
         <UsageGuide />
         <Btn title="সেটিংস খুলুন" icon="settings" onPress={openSocialSettings} />
-        <Text style={[s.muted, { textAlign: 'center' }]}>অনুমতি দিয়ে ফিরে এলে নিজে থেকেই এই জানালা বন্ধ হবে, তারপর আবার "সংরক্ষণ করুন" চাপুন।</Text>
+        <Text style={[s.muted, { textAlign: 'center' }]}>অনুমতি দিয়ে ফিরে "সংরক্ষণ করুন" চাপুন।</Text>
       </Dialog>
 
       <Dialog visible={reasons} onClose={closeReasons} title="নামাজের কারণ">
         <ScrollView style={{ maxHeight: 460 }} contentContainerStyle={{ gap: 14 }} keyboardShouldPersistTaps="handled">
-          {pending.length ? <Text style={s.muted}>কারণ লিখে নিচের "ঠিক আছে" চাপুন, সব একসাথে জমা হবে। না লিখলেও রিপোর্ট জমা দেওয়া যায়।</Text> : <Text style={[s.muted, { color: '#166534' }]}>সব কারণ জমা দেওয়া হয়েছে।</Text>}
+          {pending.length ? <Text style={s.muted}>কারণ লিখুন (ঐচ্ছিক)।</Text> : <Text style={[s.muted, { color: '#166534' }]}>সব কারণ জমা দেওয়া হয়েছে।</Text>}
           {pending.map((x) => (
             <ReasonRow key={x.kind + x.i} item={x} value={draftOf(x)} onChange={(t) => setDraft(x, t)} />
           ))}

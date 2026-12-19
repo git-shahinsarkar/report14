@@ -388,7 +388,7 @@ export default function QuranRead({ surah, ayah, juz }: { surah: number; ayah?: 
       />
       {err ? (
         <View style={{ padding: 16, gap: 12 }}>
-          <Text style={st.tr}>{t('আনা যায়নি। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন — একবার খুললে বা ডাউনলোড করলে পরে ইন্টারনেট ছাড়াই খুলবে।', 'Could not load. Check your connection and try again — once opened or downloaded it works offline.')}</Text>
+          <Text style={st.tr}>{t('আনা যায়নি। ইন্টারনেট সংযোগ দেখুন।', 'Could not load. Check your connection and try again — once opened or downloaded it works offline.')}</Text>
           <Btn title={t('আবার চেষ্টা করুন', 'Try again')} icon="refresh" onPress={load} />
         </View>
       ) : !rows ? (

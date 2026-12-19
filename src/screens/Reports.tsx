@@ -33,7 +33,7 @@ export function NeedLogin({ onDone }: { onDone: () => void }) {
   return (
     <Card>
       <Text style={st.text}>
-        {authConfigured ? 'এই সুবিধা ইন্টারনেটের মাধ্যমে চলে, তাই আগে Google দিয়ে লগইন করতে হবে।' : 'সার্ভার এখনো যুক্ত করা হয়নি, তাই এই সুবিধা এখন বন্ধ। সামনাসামনি সিগনেচারের জন্য QR ব্যবহার করুন।'}
+        {authConfigured ? 'ইন্টারনেট ও Google লগইন প্রয়োজন।' : 'সার্ভার যুক্ত নেই। সিগনেচারের জন্য QR ব্যবহার করুন।'}
       </Text>
       {note ? <Notice text={note} /> : null}
       {authConfigured ? (
@@ -77,7 +77,7 @@ function OrgPicker({ visible, onClose, onPick, onOpenOrg }: { visible: boolean; 
     <Dialog visible={visible} onClose={onClose} title="কাঠামো থেকে বেছে নিন">
       {total === 0 ? (
         <View style={{ gap: 12 }}>
-          <Text style={st.text}>আপনার কাঠামোয় এখনো কেউ অ্যাপে যুক্ত হননি। কাঠামো খুলে দায়িত্বশীল বা জনশক্তিকে অস্থায়ী কোড দিন — তিনি কোড দিয়ে যুক্ত হলে এখান থেকেই রিপোর্ট পাঠানো যাবে।</Text>
+          <Text style={st.text}>কাঠামোয় কেউ অ্যাপে যুক্ত নন। কোড দিয়ে যুক্ত করুন।</Text>
           <Btn title="সাংগঠনিক কাঠামো খুলুন" icon="tree" onPress={onOpenOrg} />
         </View>
       ) : (
@@ -149,7 +149,7 @@ export function Send({ k, ym }: { k: SignKind; ym: string }) {
     try {
       const found = await findByCode(code);
       if (found) { setPicked(found); setOrgChosen(false); }
-      else setNote('এই কোডে কাউকে পাওয়া যায়নি। কোডটি মিলিয়ে দেখুন।');
+      else setNote('এই কোডে কাউকে পাওয়া যায়নি।');
     } catch (e) {
       setNote(e instanceof Error ? e.message : '');
     }
@@ -203,7 +203,7 @@ export function Send({ k, ym }: { k: SignKind; ym: string }) {
                 </Group>
               ) : (
                 <Card>
-                  <Text style={st.text}>এখনো কোনো দায়িত্বশীল যুক্ত নেই। সাংগঠনিক কাঠামো থেকে যে কাউকে বেছে নিন, অথবা নিচে তাঁর পরিচয় কোড লিখুন।</Text>
+                  <Text style={st.text}>কোনো দায়িত্বশীল যুক্ত নেই। কাঠামো থেকে বেছে নিন বা পরিচয় কোড লিখুন।</Text>
                 </Card>
               )}
 
@@ -233,7 +233,7 @@ export function Send({ k, ym }: { k: SignKind; ym: string }) {
               ) : null}
 
               <Card>
-                <Text style={s.label}>অন্য কাউকে পাঠাতে তাঁর স্থায়ী পরিচয় কোড লিখুন</Text>
+                <Text style={s.label}>অন্য কাউকে: পরিচয় কোড</Text>
                 <View style={{ flexDirection: 'row', gap: 10 }}>
                   <TextInput value={code} onChangeText={setCode} autoCapitalize="characters" autoCorrect={false} placeholder="ABCDE-FGHJK" accessibilityLabel="পরিচয় কোড" style={[s.input, { flex: 1, letterSpacing: 1 }]} />
                   <Pressable onPress={search} disabled={busy || code.trim().length < 10} accessibilityRole="button" style={[st.find, (busy || code.trim().length < 10) && { opacity: 0.5 }]}>
@@ -253,7 +253,7 @@ export function Send({ k, ym }: { k: SignKind; ym: string }) {
 
               {note ? <Notice text={note} /> : null}
               <Btn title={busy ? 'অপেক্ষা করুন…' : picked ? (picked.name || 'তাঁকে') + ' — পাঠান' : 'কাকে পাঠাবেন বেছে নিন'} disabled={busy || !picked || !days || !extra} onPress={send} />
-              <Text style={s.muted}>প্রাপক আপনার এই মাসের দৈনিক রিপোর্ট দেখতে পাবেন। সিগনেচার দিলে সেটি নিজে থেকেই আপনার রিপোর্টে বসে যাবে।</Text>
+              <Text style={s.muted}>প্রাপক এ মাসের দৈনিক রিপোর্ট দেখবেন। সিগনেচার রিপোর্টে যুক্ত হবে।</Text>
             </>
           )}
         </ScrollView>
@@ -370,7 +370,7 @@ export function Inbox() {
                     )}
                   </View>
                 ) : (
-                  <Empty icon="inbox" title="ইনবক্স খালি" text="কেউ আপনাকে রিপোর্ট পাঠালে বা সাংগঠনিক কাঠামো থেকে বার্তা এলে এখানে জমা হবে, সঙ্গে নোটিফিকেশন।" />
+                  <Empty icon="inbox" title="ইনবক্স খালি" text="প্রাপ্ত রিপোর্ট ও বার্তা এখানে আসবে" />
                 )
               ) : tab === 'reports' ? (
                 reportRows.length ? (
@@ -383,7 +383,7 @@ export function Inbox() {
                   <Empty
                     icon={side === 'received' ? 'pen' : 'send'}
                     title={side === 'received' ? 'কোনো রিপোর্ট আসেনি' : 'কিছু পাঠানো হয়নি'}
-                    text={side === 'received' ? 'এখনো কেউ আপনাকে রিপোর্ট পাঠাননি।' : 'মাসিক ছক বা একনজরে রিপোর্টের ওপরের "পাঠান" বোতাম থেকে দায়িত্বশীলকে রিপোর্ট পাঠানো যায়।'}
+                    text={side === 'received' ? 'এখনো কেউ আপনাকে রিপোর্ট পাঠাননি।' : 'মাসিক ছক থেকে "পাঠান" চাপুন'}
                   />
                 )
               ) : msgs.list.length ? (
@@ -393,7 +393,7 @@ export function Inbox() {
                   ))}
                 </View>
               ) : (
-                <Empty icon="megaphone" title="কোনো বার্তা নেই" text="আপনার দায়িত্বশীল সাংগঠনিক কাঠামো থেকে নোটিশ, ছবি বা লিংক পাঠালে এখানে আসবে।" />
+                <Empty icon="megaphone" title="কোনো বার্তা নেই" text="দায়িত্বশীলের পাঠানো বার্তা এখানে আসবে" />
               )}
             </>
           )}
@@ -408,7 +408,7 @@ export function Inbox() {
             </Text>
             {removing.signed_at ? <SignText text={removing.sign_text ?? ''} font={removing.sign_font ?? ''} size={28} color={C.blue} /> : null}
             {removing.advice ? <Text style={st.text}>পরামর্শ: {removing.advice}</Text> : null}
-            <Text style={s.muted}>মুছলে এটি দুজনের ইনবক্স থেকেই সরে যাবে। রিপোর্টে বসে যাওয়া সিগনেচার থেকে যাবে।</Text>
+            <Text style={s.muted}>দুজনের ইনবক্স থেকেই মুছবে। দেওয়া সিগনেচার থাকবে।</Text>
             <Btn
               title="মুছে ফেলুন"
               onPress={async () => {
@@ -558,7 +558,7 @@ export function Review({ id }: { id: string }) {
       <Header title="রিপোর্ট দেখে সিগনেচার দিন" subtitle={row ? kindName(row.kind) + ' · ' + monthTitle(row.ym) : ''} onBack={nav.back} />
       <Rise>
         <ScrollView contentContainerStyle={[s.body, { paddingBottom: Math.max(insets.bottom, 16) + 8 }]} keyboardShouldPersistTaps="handled">
-          {row === undefined ? <Loading /> : row === null ? <Notice text={note || 'রিপোর্টটি পাওয়া যায়নি। প্রেরক হয়তো মুছে ফেলেছেন।'} /> : (
+          {row === undefined ? <Loading /> : row === null ? <Notice text={note || 'রিপোর্টটি পাওয়া যায়নি।'} /> : (
             <>
               <Card style={{ gap: 6 }}>
                 <Text style={s.muted}>যাঁর রিপোর্ট</Text>
@@ -577,7 +577,7 @@ export function Review({ id }: { id: string }) {
                 <Notice text="এই রিপোর্টে আগেই সিগনেচার দেওয়া হয়েছে।" />
               ) : mine.text === '' ? (
                 <Card>
-                  <Text style={st.text}>আপনার সিগনেচার এখনো ঠিক করা হয়নি। আগে সেটি বেছে নিন।</Text>
+                  <Text style={st.text}>আগে সিগনেচার সেট করুন।</Text>
                   <Btn title="সিগনেচার ঠিক করুন" onPress={() => nav.go({ name: 'settings', section: 'sign' })} />
                 </Card>
               ) : (
@@ -596,7 +596,7 @@ export function Review({ id }: { id: string }) {
                   </Card>
                   {note ? <Notice text={note} /> : null}
                   <Btn title={busy ? 'অপেক্ষা করুন…' : 'সিগনেচার দিন'} disabled={busy} onPress={sign} />
-                  <Text style={s.muted}>সিগনেচার দেওয়ার পর রিপোর্টের বিস্তারিত অংশ সার্ভার থেকে মুছে যায়; শুধু সিগনেচারের তথ্য থাকে।</Text>
+                  <Text style={s.muted}>সিগনেচারের পর রিপোর্ট সার্ভার থেকে মুছে যায়।</Text>
                 </>
               )}
             </>

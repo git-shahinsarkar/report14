@@ -108,7 +108,7 @@ export default function Scan() {
     const p = decodePayload(text);
     if (!p) return bad('এটি এই অ্যাপের QR নয়।');
     if (p.t === 'rq') {
-      if (p.c === code) return bad('এটি আপনার নিজের QR। দায়িত্বশীলকে তাঁর ফোন দিয়ে স্ক্যান করতে বলুন।');
+      if (p.c === code) return bad('এটি আপনার নিজের QR।');
       done.current = true;
       success();
       setTimeout(() => nav.replace({ name: 'sign', req: p }), 550);
@@ -200,7 +200,7 @@ export default function Scan() {
             <Icon name="scan" size={40} width={2} color="#00B5F1" />
           </View>
           <Text style={st.askTitle}>ক্যামেরার অনুমতি লাগবে</Text>
-          <Text style={st.askText}>QR কোড স্ক্যান করতে ক্যামেরা ব্যবহারের অনুমতি দিন। ছবি কোথাও জমা হয় না।</Text>
+          <Text style={st.askText}>QR স্ক্যানের জন্য ক্যামেরার অনুমতি দিন।</Text>
           <Btn title="ক্যামেরার অনুমতি দিন" icon="camera" onPress={request} />
         </View>
       )}

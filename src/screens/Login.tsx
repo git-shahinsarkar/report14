@@ -88,12 +88,12 @@ export default function Login({ onDone, onGuest, firstRun }: { onDone: () => voi
             <Logo size={96} radius={28} />
           </Animated.View>
           <Text style={st.appName}>ব্যক্তিগত রিপোর্ট</Text>
-          <Text style={st.tagline}>প্রতিদিনের আমল ও কাজের হিসাব — এক জায়গায়</Text>
+          <Text style={st.tagline}>দৈনিক আমল ও কাজের হিসাব</Text>
         </Animated.View>
 
         <Animated.View style={[{ gap: 14 }, e2]}>
           <Text style={st.welcome}>স্বাগতম</Text>
-          <Text style={st.lead}>চালিয়ে যেতে আপনার Google অ্যাকাউন্ট বেছে নিন। নতুন হলে নিজে থেকেই অ্যাকাউন্ট খুলে যাবে।</Text>
+          <Text style={st.lead}>Google অ্যাকাউন্ট দিয়ে চালিয়ে যান</Text>
           {message ? <Notice text={message} /> : null}
           <Pressable
             onPress={login}
@@ -109,7 +109,7 @@ export default function Login({ onDone, onGuest, firstRun }: { onDone: () => voi
           </Pressable>
           {!authConfigured ? (
             <View style={st.notice}>
-              <Text style={st.noticeText}>সার্ভারের ঠিকানা এখনো বসানো হয়নি (src/config.ts-এর SUPABASE_URL), তাই লগইন এখন বন্ধ।</Text>
+              <Text style={st.noticeText}>সার্ভার যুক্ত নেই, লগইন বন্ধ।</Text>
               <Btn kind="outline" title="লগইন ছাড়া চালিয়ে যান" onPress={onGuest} />
             </View>
           ) : null}
@@ -118,7 +118,7 @@ export default function Login({ onDone, onGuest, firstRun }: { onDone: () => voi
         <Animated.View style={[{ gap: 14, alignItems: 'center' }, e3]}>
           <View style={st.safe}>
             <Icon name="shield" size={15} width={2.2} color={BRAND.sky} />
-            <Text style={st.small}>অ্যাপ আপনার Google পাসওয়ার্ড দেখতে পায় না</Text>
+            <Text style={st.small}>নিরাপদ Google লগইন</Text>
           </View>
           {firstRun ? <Dots on={2} /> : null}
         </Animated.View>

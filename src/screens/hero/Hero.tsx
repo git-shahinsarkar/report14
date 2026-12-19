@@ -87,7 +87,7 @@ function TodayTab({ H: d }: { H: HeroData }) {
       <AlarmCard />
       <Breakdown H={d} />
       <Group>
-        <Row icon="info" title="পয়েন্ট ও নিয়ম" sub="কোন কাজে কত পয়েন্ট, ধারা, ফ্রিজ, ফজর সাথী — সব এক পাতায়" onPress={() => nav.go({ name: 'heroRules' })} last />
+        <Row icon="info" title="পয়েন্ট ও নিয়ম" sub="পয়েন্ট, ধারা, ফ্রিজ ও ফজর সাথী" onPress={() => nav.go({ name: 'heroRules' })} last />
       </Group>
     </Stagger>
   );
@@ -238,7 +238,7 @@ function FajrCard({ H: d }: { H: HeroData }) {
                 : state === 'wait'
                   ? 'চেক-ইন খুলবে ' + timeText(win[0]) + '-এ · আর ' + (waitMin >= 60 ? bn(Math.floor(waitMin / 60)) + ' ঘণ্টা ' : '') + bn(waitMin % 60) + ' মিনিট'
                   : prayed
-                    ? 'রিপোর্টে ফজর আদায় লেখা আছে — সফল দিনে গণ্য হবে'
+                    ? 'রিপোর্টে ফজর আদায় হয়েছে'
                     : 'আগামীকাল ভোর ' + timeText(win[0]) + ' থেকে আবার'}
           </Text>
         </View>
@@ -268,18 +268,18 @@ function PalCard({ H: d }: { H: HeroData }) {
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={hs.label}>ফজর সাথী</Text>
           <Text style={hs.h2}>একে অন্যকে জাগিয়ে দিন</Text>
-          <Text style={hs.small}>ভোরে সাথীর ফোনের QR স্ক্যান করুন — প্রথম স্ক্যানে দুজনেই +১০, এরপর প্রতিটি নতুন সাথীতে আপনি +৪।</Text>
+          <Text style={hs.small}>সাথীর QR স্ক্যান করুন · প্রথমবার দুজনেই +১০</Text>
         </View>
       </View>
       {me ? (
         <Tint tone={got ? 'green' : 'sky'} style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
           <Icon name={got ? 'check' : 'info'} size={16} width={2.3} color={got ? C.green : C.blue} />
           <Text style={[hs.small, { flex: 1, color: C.navy2 }]}>
-            {got ? 'আজ আপনার ১০ পয়েন্ট নেওয়া হয়েছে' + (n > 1 ? ' · ' + bn(n) + 'টি স্ক্যান' : '') + '। আপনার QR আজ আর চলবে না — নতুনদের QR স্ক্যান করে +৪ পান।' : 'আজ এখনো কোনো স্ক্যান হয়নি।'}
+            {got ? 'আজ আপনার ১০ পয়েন্ট নেওয়া হয়েছে' + (n > 1 ? ' · ' + bn(n) + 'টি স্ক্যান' : '') + '। নতুনদের QR স্ক্যানে +৪।' : 'আজ এখনো কোনো স্ক্যান হয়নি।'}
           </Text>
         </Tint>
       ) : (
-        <Text style={hs.small}>ফজর সাথী, মসজিদের QR ও লিডারবোর্ডের জন্য লগইন ও ইন্টারনেট লাগবে।</Text>
+        <Text style={hs.small}>ফজর সাথী, মসজিদ QR ও লিডারবোর্ডের জন্য লগইন প্রয়োজন।</Text>
       )}
       <View style={{ flexDirection: 'row', gap: 10 }}>
         <Btn kind="soft" title="আমার QR" icon="qr" onPress={() => nav.go({ name: 'heroQr' })} style={{ flex: 1 }} />
@@ -308,7 +308,7 @@ function AlarmCard() {
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={hs.label}>ফজর অ্যালার্ম</Text>
             <Text style={hs.h2}>{on.length ? nextAlarmText(on) : 'এখনো কোনো অ্যালার্ম নেই'}</Text>
-            <Text style={hs.small}>{on.length ? bn(on.length) + 'টি অ্যালার্ম চালু · নিজের রিংটোন বেছে নেওয়া যায়' : 'একাধিক অ্যালার্ম বসান, পছন্দের রিংটোন দিন'}</Text>
+            <Text style={hs.small}>{on.length ? bn(on.length) + 'টি অ্যালার্ম চালু' : 'অ্যালার্ম ও রিংটোন'}</Text>
           </View>
           <Icon name="right" size={18} width={2.2} color={C.muted} />
         </View>

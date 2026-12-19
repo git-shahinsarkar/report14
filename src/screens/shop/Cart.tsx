@@ -136,7 +136,7 @@ export function Cart() {
                 <Row label={'ডেলিভারি' + (remote.zones.length > 1 ? ' (শুরু)' : '')} value={delivery === 0 ? 'ফ্রি' : taka(delivery)} />
                 <View style={st.hr} />
                 <Row label="মোট" value={taka(subtotal + delivery)} bold />
-                {remote.zones.length > 1 ? <Text style={s.muted}>এলাকা অনুযায়ী ডেলিভারি চার্জ চেকআউটে ঠিক হবে।</Text> : null}
+                {remote.zones.length > 1 ? <Text style={s.muted}>ডেলিভারি চার্জ চেকআউটে যুক্ত হবে।</Text> : null}
               </Card>
             </ScrollView>
           </Rise>
@@ -251,7 +251,7 @@ export function Checkout() {
       <Header title="চেকআউট" subtitle={bnNum(lines.reduce((a, l) => a + l.qty, 0)) + 'টি জিনিস · ' + taka(total)} onBack={nav.back} />
       <Rise>
         <ScrollView contentContainerStyle={[s.body, { paddingHorizontal: SHOP_PAD }]} keyboardShouldPersistTaps="handled">
-          {canOrder === false ? <Notice tone="info" icon="lock" text="অর্ডার করতে আগে Google দিয়ে লগইন করুন (সেটিং → অ্যাকাউন্ট)।" /> : null}
+          {canOrder === false ? <Notice tone="info" icon="lock" text="অর্ডারের জন্য Google লগইন প্রয়োজন।" /> : null}
           <View style={st.progress}>
             {(digitalOnly ? ['তথ্য', 'ডিজিটাল', 'পেমেন্ট'] : ['ঠিকানা', 'ডেলিভারি', 'পেমেন্ট']).map((t, i) => {
               const done = [addressDone, digitalOnly || !!zone, !!pay][i];
@@ -287,7 +287,7 @@ export function Checkout() {
           {digitalOnly ? (
             <Card style={{ gap: 8 }}>
               <Step n={2} icon="box" title="ডিজিটাল পণ্য" done />
-              <Text style={st.optSub}>কোনো ডেলিভারি চার্জ নেই। পেমেন্ট হয়ে গেলে "আমার অর্ডার" পাতায় ডাউনলোডের লিংক পাবেন।</Text>
+              <Text style={st.optSub}>ডেলিভারি চার্জ নেই। ডাউনলোড লিংক "আমার অর্ডার"-এ।</Text>
             </Card>
           ) : (
           <Card style={{ gap: 10 }}>
@@ -331,7 +331,7 @@ export function Checkout() {
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={st.optTitle}>অনলাইন পেমেন্ট</Text>
-                  <Text style={st.optSub}>বিকাশ, নগদ, রকেট, কার্ড ও ব্যাংক — EPS-এর নিরাপদ পাতায়</Text>
+                  <Text style={st.optSub}>বিকাশ, নগদ, রকেট, কার্ড ও ব্যাংক</Text>
                 </View>
               </Pressable>
             ) : null}
@@ -358,7 +358,7 @@ export function Checkout() {
             <Row label={pay === 'eps' ? 'মোট (এখন পরিশোধ)' : 'মোট (হাতে পেয়ে দিতে হবে)'} value={taka(total)} bold />
             <View style={st.secure}>
               <Icon name="lock" size={14} width={2} color="#15803D" />
-              <Text style={st.secureText}>চূড়ান্ত দাম ও স্টক সার্ভার মিলিয়ে নেয়। অনলাইন পেমেন্ট EPS-এর নিরাপদ পাতায় হয়; আপনার কার্ড বা পিন আমরা দেখি না।</Text>
+              <Text style={st.secureText}>দাম ও স্টক সার্ভারে যাচাই হয়।</Text>
             </View>
           </Card>
           {error ? <Notice tone="error" text={error} /> : null}
@@ -428,10 +428,10 @@ export function Thanks({ code, pay }: { code: string; pay?: 'paid' | 'unpaid' })
         <Text style={st.thanksTitle}>{unpaid ? 'অর্ডার হয়েছে, পেমেন্ট বাকি' : state === 'paid' ? 'ধন্যবাদ! পেমেন্ট সফল' : 'ধন্যবাদ! অর্ডার হয়েছে'}</Text>
         <Text style={[s.muted, { textAlign: 'center', fontSize: 15, lineHeight: 23 }]}>
           {unpaid
-            ? 'অনলাইন পেমেন্ট সম্পন্ন হয়নি। নিচের বোতাম চেপে আবার চেষ্টা করুন, অথবা আমাদের প্রতিনিধি ফোন করলে জানিয়ে দিন।'
+            ? 'অনলাইন পেমেন্ট সম্পন্ন হয়নি। আবার চেষ্টা করুন।'
             : state === 'paid'
-              ? 'টাকা পাওয়া গেছে। আমাদের প্রতিনিধি শিগগিরই অর্ডারটি পাঠানোর ব্যবস্থা করবেন।'
-              : 'আমাদের প্রতিনিধি শিগগিরই ফোন করে অর্ডারটি নিশ্চিত করবেন। পণ্য হাতে পেয়ে টাকা দেবেন।'}
+              ? 'পেমেন্ট সম্পন্ন। অর্ডারটি শীঘ্রই পাঠানো হবে।'
+              : 'ফোনে অর্ডার নিশ্চিত করা হবে। পণ্য পেয়ে মূল্য পরিশোধ করুন।'}
         </Text>
         <Pressable onPress={() => Share.share({ message: 'আমার অর্ডার কোড: ' + code }).catch(() => {})} accessibilityRole="button" accessibilityLabel={'অর্ডার কোড ' + code + ', শেয়ার করুন'} style={st.codeBox}>
           <Text style={s.label}>অর্ডার কোড</Text>

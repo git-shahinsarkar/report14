@@ -192,15 +192,15 @@ export const isMosqueCode = (t: string) => /^RFM:[0-9a-f-]{36}:[0-9a-f]{24}$/.te
 export function whyText(why?: string): string {
   switch (why) {
     case 'self':
-      return 'এটি আপনার নিজের QR। সাথীর ফোনের QR স্ক্যান করুন।';
+      return 'এটি আপনার নিজের QR।';
     case 'time':
-      return 'ফজর সাথী ও মসজিদের QR শুধু ভোরে (৩:৩০–৭:৩০) কাজ করে।';
+      return 'QR শুধু ভোর ৩:৩০–৭:৩০ চালু থাকে।';
     case 'old':
-      return 'QR-টি পুরনো হয়ে গেছে। সাথীর ফোনে নতুন QR আসার পর আবার স্ক্যান করুন।';
+      return 'QR-এর মেয়াদ শেষ। নতুন QR স্ক্যান করুন।';
     case 'used':
-      return 'আজ এই QR থেকে পয়েন্ট নেওয়া হয়ে গেছে — যাঁর QR একবার স্ক্যান হয়েছে বা যিনি ১০ পয়েন্ট পেয়েছেন, আজ তাঁর QR আর চলবে না।';
+      return 'এই QR আজ ব্যবহৃত হয়েছে।';
     case 'late':
-      return 'দাওয়াত কোড শুধু যোগ দেওয়ার প্রথম ৭ দিনের মধ্যে একবার বসানো যায়।';
+      return 'দাওয়াত কোড শুধু প্রথম ৭ দিনে একবার দেওয়া যায়।';
     default:
       return 'QR-টি সঠিক নয়।';
   }
@@ -209,7 +209,7 @@ export function whyText(why?: string): string {
 export function errText(e: unknown): string {
   if (e instanceof HeroOffline) return 'এই অংশের জন্য লগইন ও ইন্টারনেট লাগবে।';
   const m = e instanceof Error ? e.message : '';
-  if (/rate limit/.test(m)) return 'অনেকবার চেষ্টা হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করুন।';
+  if (/rate limit/.test(m)) return 'অনেকবার চেষ্টা হয়েছে। কিছুক্ষণ পর চেষ্টা করুন।';
   if (/not allowed/.test(m)) return 'শুধু দায়িত্বশীলরা মসজিদের QR বানাতে পারেন।';
   if (/bad alias/.test(m)) return 'নামটি ২–২৪ অক্ষরের হতে হবে, লিংক বা চিহ্ন ছাড়া।';
   if (/closed/.test(m)) return 'এই ক্যাম্পেইন শেষ হয়ে গেছে।';

@@ -144,7 +144,7 @@ export default function Month({ ym: first }: { ym?: string }) {
         ) : null}
 
         <Group title={monthTitle(ym) + '-এর রিপোর্ট'}>
-          <Row icon="book" title="বইয়ের ছকে মাসিক রিপোর্ট" sub="রিপোর্ট বইয়ের মতো পুরো ছক, পাঠানো ও সিগনেচার" onPress={() => nav.go({ name: 'table', ym })} />
+          <Row icon="book" title="বইয়ের ছকে মাসিক রিপোর্ট" sub="পূর্ণ ছক, পাঠানো ও সিগনেচার" onPress={() => nav.go({ name: 'table', ym })} />
           <Row icon="trend" tint="#7C3AED" title="একনজরে মাসিক রিপোর্ট" sub="মোট, গড় ও লক্ষ্যের সাথে তুলনা" onPress={() => nav.go({ name: 'summary', ym })} />
           <Row icon="target" tint="#0F766E" title="পরিকল্পনা বনাম অর্জন" sub="কোথায় পিছিয়ে, কতটা বাকি" onPress={() => nav.go({ name: 'progress', ym })} last />
         </Group>

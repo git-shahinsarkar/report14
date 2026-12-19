@@ -29,9 +29,9 @@ export class PayError extends Error {
 }
 type Ctx = 'order' | 'donation' | 'verify';
 const NOT_READY: Record<Ctx, string> = {
-  order: 'অনলাইন পেমেন্ট এখনো চালু হয়নি। একটু পরে চেষ্টা করুন বা ক্যাশ অন ডেলিভারি বেছে নিন।',
-  donation: 'অনলাইন পেমেন্ট এখনো চালু হয়নি। একটু পরে আবার চেষ্টা করুন।',
-  verify: 'পেমেন্টের ফল এখন জানা যাচ্ছে না। একটু পরে "আমার অর্ডার" থেকে দেখুন।',
+  order: 'অনলাইন পেমেন্ট বন্ধ। ক্যাশ অন ডেলিভারি বেছে নিন।',
+  donation: 'অনলাইন পেমেন্ট এখন বন্ধ।',
+  verify: 'পেমেন্ট যাচাই চলছে। "আমার অর্ডার" থেকে দেখুন।',
 };
 
 type FnError = { name?: string; context?: { status?: number; json?: () => Promise<unknown> } };
@@ -55,24 +55,24 @@ async function call(body: Record<string, unknown>, ctx: Ctx): Promise<Record<str
     res = await client().functions.invoke('eps', { body });
   } catch (e) {
     if (e instanceof PayError) throw e;
-    throw new PayError('ইন্টারনেট সংযোগ পাওয়া যাচ্ছে না। নেট চালু করে আবার চেষ্টা করুন।', 'network');
+    throw new PayError('ইন্টারনেট সংযোগ নেই।', 'network');
   }
   if (!res.error) return (res.data ?? {}) as Record<string, unknown>;
   const { status, why, net } = await reason(res.error);
   const cod = ctx === 'order' ? ' ক্যাশ অন ডেলিভারি বেছে নিতে পারেন।' : '';
-  if (net && !status) throw new PayError('ইন্টারনেট সংযোগ পাওয়া যাচ্ছে না। নেট চালু করে আবার চেষ্টা করুন।', 'network');
-  if (status === 401) throw new PayError('অনলাইন পেমেন্টের জন্য আগে লগইন করুন (সেটিং → Google দিয়ে লগইন)।', 'login');
+  if (net && !status) throw new PayError('ইন্টারনেট সংযোগ নেই।', 'network');
+  if (status === 401) throw new PayError('অনলাইন পেমেন্টের জন্য Google লগইন প্রয়োজন।', 'login');
   // ফাংশনের নিজের "not found" মানে অর্ডার/লেনদেন নেই; অন্য 404 মানে সার্ভারে ফাংশনই বসানো নেই
   if (status === 404 && why === 'not found') throw new PayError(ctx === 'verify' ? 'লেনদেনটি পাওয়া যায়নি।' : 'অর্ডারটি পাওয়া যায়নি।', 'rejected');
   if (status === 404) throw new PayError(NOT_READY[ctx], 'not-deployed');
   if (why === 'not configured') throw new PayError(NOT_READY[ctx], 'not-configured');
   if (why === 'disabled') throw new PayError('অনলাইন পেমেন্ট এখন বন্ধ আছে।' + cod, 'disabled');
   if (why === 'paid') throw new PayError('এই অর্ডারের টাকা আগেই পরিশোধ হয়েছে।', 'rejected');
-  if (why === 'rate limit' || status === 429) throw new PayError('অল্প সময়ে অনেকবার চেষ্টা হয়েছে। একটু পরে আবার চেষ্টা করুন।', 'rejected');
+  if (why === 'rate limit' || status === 429) throw new PayError('অনেকবার চেষ্টা হয়েছে। কিছুক্ষণ পর চেষ্টা করুন।', 'rejected');
   if (why === 'amount') throw new PayError('টাকার পরিমাণ ঠিক নয় (১০ থেকে ৫,০০,০০০ টাকা)।', 'rejected');
-  if (why === 'eps') throw new PayError('EPS-এর পেমেন্ট সার্ভার এখন সাড়া দিচ্ছে না। একটু পরে আবার চেষ্টা করুন।' + cod, 'server');
-  if (why === 'bad input') throw new PayError('তথ্য ঠিক নেই। পাতা বন্ধ করে আবার চেষ্টা করুন।', 'rejected');
-  if (status >= 500) throw new PayError('পেমেন্টের সার্ভারে সমস্যা হয়েছে। একটু পরে আবার চেষ্টা করুন।' + cod, 'server');
+  if (why === 'eps') throw new PayError('EPS সার্ভার সাড়া দিচ্ছে না।' + cod, 'server');
+  if (why === 'bad input') throw new PayError('তথ্য সঠিক নয়। আবার চেষ্টা করুন।', 'rejected');
+  if (status >= 500) throw new PayError('পেমেন্ট সার্ভারে সমস্যা।' + cod, 'server');
   throw new PayError('পেমেন্ট শুরু করা যায়নি। আবার চেষ্টা করুন।' + cod, 'server');
 }
 
@@ -117,7 +117,7 @@ async function run(init: Record<string, unknown>): Promise<PayResult> {
   const url = text(r.url, 1000);
   const tx = text(r.tx, 40);
   // শুধু EPS-এর নিজের পাতা খোলা হয়
-  if (!/^https:\/\/([a-z0-9-]+\.)*eps\.com\.bd\//.test(url) || !tx) throw new PayError('পেমেন্ট পাতা পাওয়া যায়নি। একটু পরে আবার চেষ্টা করুন।', 'server');
+  if (!/^https:\/\/([a-z0-9-]+\.)*eps\.com\.bd\//.test(url) || !tx) throw new PayError('পেমেন্ট পাতা পাওয়া যায়নি।', 'server');
   await WebBrowser.openAuthSessionAsync(url, RETURN, { showInRecents: true }).catch(() => null);
   // ফেরার পর কয়েকবার যাচাই (EPS-এর ফল পৌঁছাতে কয়েক সেকেন্ড লাগতে পারে)
   let last: PayResult = { status: 'pending', tx, amount: 0, method: '' };

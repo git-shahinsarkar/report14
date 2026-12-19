@@ -489,15 +489,15 @@ async function rpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T
 export function orgError(e: unknown): string {
   const m = String((e as Error)?.message ?? e ?? '');
   if (/[ঀ-৿]/.test(m)) return m;
-  if (m.includes('rate limit')) return 'অল্প সময়ে অনেকবার চেষ্টা হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করুন।';
+  if (m.includes('rate limit')) return 'অনেকবার চেষ্টা হয়েছে। কিছুক্ষণ পর চেষ্টা করুন।';
   if (m.includes('own code')) return 'নিজের তৈরি কোড নিজে ব্যবহার করা যায় না।';
-  if (m.includes('invalid code')) return 'কোডটি ঠিক নয়, ব্যবহার হয়ে গেছে বা মেয়াদ শেষ।';
-  if (m.includes('has structure')) return 'আপনার নিজের একটি কাঠামো আছে। আগে সেটি হস্তান্তর বা মুছে তারপর এই কাঠামো নিন।';
-  if (m.includes('too many')) return 'সীমা পেরিয়ে গেছে। কিছু পুরনো কোড বা অনুরোধ সরিয়ে আবার চেষ্টা করুন।';
+  if (m.includes('invalid code')) return 'কোডটি সঠিক নয় বা মেয়াদ শেষ।';
+  if (m.includes('has structure')) return 'আপনার একটি কাঠামো আছে। আগে সেটি হস্তান্তর করুন বা মুছুন।';
+  if (m.includes('too many')) return 'সীমা পূর্ণ। পুরনো কোড বা অনুরোধ সরিয়ে চেষ্টা করুন।';
   if (m.includes('not found')) return 'পাওয়া যায়নি (হয়তো আগেই বদলে গেছে)।';
   if (m.includes('bad input')) return 'তথ্যগুলো ঠিকমতো লিখুন।';
-  if (m.includes('login required') || m.includes('JWT')) return 'এই কাজে লগইন লাগে। সেটিং থেকে Google দিয়ে লগইন করুন।';
-  if (m.includes('does not exist') || m.includes('schema cache') || m.includes('Bucket not found')) return 'সার্ভার এখনো প্রস্তুত নয় (সর্বশেষ schema.sql চালান)।';
+  if (m.includes('login required') || m.includes('JWT')) return 'Google লগইন প্রয়োজন।';
+  if (m.includes('does not exist') || m.includes('schema cache') || m.includes('Bucket not found')) return 'সার্ভার প্রস্তুত নয়।';
   if (m.includes('Network') || m.includes('fetch')) return 'ইন্টারনেট সংযোগ নেই।';
   return 'কাজটি হয়নি। আবার চেষ্টা করুন।';
 }
@@ -590,7 +590,7 @@ export function useInbox(): JoinRequest[] {
 export async function decide(req: JoinRequest, approve: boolean, post: string, rank: string): Promise<void> {
   await loadOrg();
   const unit = unitOf(data, req.unitKey);
-  if (approve && !unit) throw new Error('যে ইউনিটের জন্য কোড ছিল, সেটি আর নেই। অনুরোধটি বাতিল করুন।');
+  if (approve && !unit) throw new Error('ইউনিটটি আর নেই। অনুরোধটি বাতিল করুন।');
   if (approve && req.kind === 'resp' && !post.trim()) throw new Error('পদ লিখুন।');
   await rpc('org2_decide', {
     p_id: req.id,
@@ -790,7 +790,7 @@ export async function startHandover(): Promise<{ code: string; expiresAt: number
   const blob = new Uint8Array(nonce.length + sealed.length);
   blob.set(nonce, 0);
   blob.set(sealed, nonce.length);
-  if (blob.length > 30 * 1024 * 1024) throw new Error('কাঠামোটি অনেক বড়; কিছু ছবি সরিয়ে আবার চেষ্টা করুন।');
+  if (blob.length > 30 * 1024 * 1024) throw new Error('কাঠামোটি অনেক বড়। কিছু ছবি সরিয়ে চেষ্টা করুন।');
   const hash = await lookupHash(code);
   const root = unitOf(data, data.rootId);
   const r = obj(await rpc<unknown>('org2_handover_create', { p_hash: hash, p_unit_name: root ? root.name + ' ' + unitType(root) : '' }));
@@ -841,7 +841,7 @@ export async function claimHandover(code: string): Promise<{ name: string; units
     if (!res.ok) throw new Error('download');
     b64 = await res.text();
   } catch {
-    throw new Error('কাঠামোর ফাইল নামানো যায়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।');
+    throw new Error('ফাইল নামানো যায়নি। ইন্টারনেট সংযোগ দেখুন।');
   }
   let parsed: { org?: unknown; photos?: Record<string, unknown> };
   try {
@@ -849,7 +849,7 @@ export async function claimHandover(code: string): Promise<{ name: string; units
     const plain = gcm(await keyOf(c), blob.slice(0, 12)).decrypt(blob.slice(12));
     parsed = JSON.parse(utf8Text(plain));
   } catch {
-    throw new Error('ফাইলটি খোলা যায়নি (কোড মেলেনি বা ফাইল নষ্ট)।');
+    throw new Error('ফাইলটি খোলা যায়নি।');
   }
   const org = cleanOrg(parsed.org);
   for (const p of org.people) {

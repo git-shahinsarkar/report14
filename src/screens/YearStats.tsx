@@ -152,7 +152,7 @@ export default function YearStats({ year }: { year: number }) {
             <Card style={{ alignItems: 'center', gap: 10, paddingVertical: 28 }}>
               <Icon name="year" size={36} width={2} color={C.blue} />
               <Text style={st.h2}>এই বছরের বার্ষিক পরিকল্পনা নেই</Text>
-              <Text style={[s.muted, { textAlign: 'center' }]}>পরিকল্পনায় লক্ষ্য লিখলে এখানে প্রতিটি লক্ষ্যের সাথে আপনার অর্জন মিলিয়ে দেখাবে।</Text>
+              <Text style={[s.muted, { textAlign: 'center' }]}>পরিকল্পনায় লক্ষ্য যোগ করুন।</Text>
               <Btn title="বার্ষিক পরিকল্পনা লিখুন" onPress={nav.back} />
             </Card>
           ) : (
@@ -196,7 +196,7 @@ export default function YearStats({ year }: { year: number }) {
                 ))}
               </View>
 
-              {rows.length === 0 ? <Text style={[s.muted, { textAlign: 'center' }]}>পরিকল্পনায় সংখ্যার লক্ষ্য দিলে (যেমন প্রতিদিন গড়ে আয়াত) এখানে মিলিয়ে দেখাবে।</Text> : null}
+              {rows.length === 0 ? <Text style={[s.muted, { textAlign: 'center' }]}>পরিকল্পনায় সংখ্যার লক্ষ্য যোগ করুন।</Text> : null}
               {groups.map((g) => (
                 <Card key={g} style={{ gap: 14 }}>
                   <Text style={st.h3}>{g}</Text>

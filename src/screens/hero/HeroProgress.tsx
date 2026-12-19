@@ -138,7 +138,7 @@ function StreakCard({ H: d }: { H: HeroData }) {
         })}
       </View>
       <Text style={hs.small}>
-        {calc.freezes >= PTS.freezeMax ? 'দুটি ফ্রিজই জমা — একদিন ছুটে গেলেও ধারা ভাঙবে না।' : 'আরও ' + bn(calc.toFreeze) + 'টি সফল দিনে একটি ফ্রিজ (একদিন ছুটে গেলে ধারা বাঁচায়)।'}
+        {calc.freezes >= PTS.freezeMax ? 'দুটি ফ্রিজ জমা আছে।' : 'আরও ' + bn(calc.toFreeze) + 'টি সফল দিনে একটি ফ্রিজ।'}
       </Text>
       {calc.comeback ? (
         <Tint tone="accent" style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
@@ -170,11 +170,11 @@ function Challenge40({ H: d }: { H: HeroData }) {
           <Text style={hs.h2}>{!c ? 'টানা ৪০ দিন ফজর' : c.done ? 'চ্যালেঞ্জ সম্পূর্ণ!' : c.failed ? 'একদিন ছুটে গেছে' : bn(c.count) + '/৪০ দিন'}</Text>
           <Text style={hs.small}>
             {!c
-              ? 'প্রতিদিন ফজরে চেক-ইন বা জামায়াতে/একাকী ফজর। একদিন ছুটলে আবার প্রথম থেকে।'
+              ? 'প্রতিদিন ফজর আদায়। একদিন ছুটলে নতুন করে শুরু।'
               : c.done
                 ? longDate(c.start) + ' থেকে ' + longDate(c.done) + ' — আল্লাহ কবুল করুন।'
                 : c.failed
-                  ? longDate(c.failed) + ' ফজর ছুটেছে। আবার শুরু করুন — এবার ইনশাআল্লাহ হবে।'
+                  ? longDate(c.failed) + ' ফজর ছুটেছে। আবার শুরু করুন।'
                   : 'শুরু ' + longDate(c.start) + ' · আর ' + bn(40 - c.count) + ' দিন'}
           </Text>
         </View>
@@ -385,13 +385,13 @@ function Identity({ H: d }: { H: HeroData }) {
   return (
     <Card>
       <Text style={hs.h2}>লিডারবোর্ডে আমার পরিচয়</Text>
-      <Text style={hs.small}>আসল নাম বা ছবি কোথাও দেখায় না — শুধু এই ছদ্মনাম। চাইলে পুরোপুরি লুকিয়ে রাখুন।</Text>
+      <Text style={hs.small}>শুধু ছদ্মনাম দেখায়।</Text>
       <TextInput value={name} onChangeText={setName} maxLength={24} placeholder="ছদ্মনাম" placeholderTextColor={C.faint} style={st.input} accessibilityLabel="ছদ্মনাম" />
       <View style={hs.row}>
         <Text style={[st.setTitle, { flex: 1 }]}>লিডারবোর্ডে নাম দেখাবে</Text>
         <Switch value={me.show} onValueChange={(v) => save(v)} disabled={busy} accessibilityLabel="লিডারবোর্ডে নাম দেখাবে" />
       </View>
-      {!me.show ? <Text style={hs.small}>অন্যরা আপনাকে “নাম গোপন” দেখবেন; আপনি নিজের অবস্থান দেখতে পাবেন।</Text> : null}
+      {!me.show ? <Text style={hs.small}>অন্যরা “নাম গোপন” দেখবেন।</Text> : null}
       <Btn kind="outline" title="নাম সংরক্ষণ" icon="check" onPress={() => save()} disabled={busy || name.trim() === me.alias} />
     </Card>
   );
@@ -430,7 +430,7 @@ function Referral({ H: d }: { H: HeroData }) {
       </Pressable>
       {me.can_claim ? (
         <>
-          <Text style={hs.small}>কেউ আপনাকে দাওয়াত দিয়েছেন? তাঁর কোড দিন (যোগ দেওয়ার ৭ দিনের মধ্যে, একবার):</Text>
+          <Text style={hs.small}>দাওয়াত কোড (যোগ দেওয়ার ৭ দিনের মধ্যে):</Text>
           <View style={{ flexDirection: 'row', gap: 8 }}>
             <TextInput
               value={code}

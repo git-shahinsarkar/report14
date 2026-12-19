@@ -32,9 +32,9 @@ export default function Qr({ k, ym }: { k: SignKind; ym: string }) {
           <Text style={st.code}>{code ?? '…'}</Text>
         </Card>
         <Card style={{ gap: 8 }}>
-          <Text style={st.step}>১. দায়িত্বশীল তাঁর অ্যাপের হোম থেকে এই QR স্ক্যান করবেন।</Text>
-          <Text style={st.step}>২. সিগনেচার দিলে তাঁর ফোনে একটি উত্তর-QR দেখাবে।</Text>
-          <Text style={st.step}>৩. নিচের বোতাম চেপে সেই QR স্ক্যান করুন — সিগনেচার আপনার রিপোর্টে বসে যাবে।</Text>
+          <Text style={st.step}>১. দায়িত্বশীল এই QR স্ক্যান করবেন</Text>
+          <Text style={st.step}>২. তাঁর ফোনে উত্তর-QR আসবে</Text>
+          <Text style={st.step}>৩. সেই QR স্ক্যান করুন</Text>
         </Card>
         <Btn title="দায়িত্বশীলের QR স্ক্যান করুন" onPress={() => nav.replace({ name: 'scan' })} />
       </ScrollView>

@@ -224,7 +224,7 @@ function MyStatus() {
           </View>
           <View style={st.grow}>
             <Text style={st.memberTitle}>{r.kind === 'resp' ? r.post : 'জনশক্তি'} · {r.unitName}</Text>
-            <Text style={[st.wrapText, { color: r.status === 'rejected' ? '#991B1B' : '#92400E' }]}>{r.status === 'rejected' ? 'অনুরোধ গ্রহণ করা হয়নি' : 'অনুমোদনের অপেক্ষায় (Request Approval Pending)'}</Text>
+            <Text style={[st.wrapText, { color: r.status === 'rejected' ? '#991B1B' : '#92400E' }]}>{r.status === 'rejected' ? 'অনুরোধ গ্রহণ করা হয়নি' : 'অনুমোদনের অপেক্ষায়'}</Text>
           </View>
           {r.status === 'pending' ? (
             <Pressable onPress={() => cancelJoin(r.id).then(refresh).catch((e) => toast(orgError(e)))} accessibilityRole="button" accessibilityLabel="অনুরোধ বাতিল" style={st.iconSm}>
@@ -233,7 +233,6 @@ function MyStatus() {
           ) : null}
         </View>
       ))}
-      <Text style={[st.wrapText, { fontSize: 12.5 }]}>অনুমোদনের পর আপনার দায়িত্ব ও শাখা প্রোফাইলে নিজে থেকে বসে যায়।</Text>
       {memberships.length ? <LeaderChain /> : null}
     </View>
   );
@@ -249,7 +248,7 @@ function LeaderChain() {
     myChain().then(setList).catch(() => setList([]));
   }, []);
   if (list === null) return <ActivityIndicator color={C.blue} />;
-  if (!list.length) return <Text style={[st.wrapText, { fontSize: 12.5 }]}>আপনার দায়িত্বশীল কাঠামো হালনাগাদ করলে এখানে ঊর্ধ্বতন দায়িত্বশীলদের দেখা যাবে।</Text>;
+  if (!list.length) return <Text style={[st.wrapText, { fontSize: 12.5 }]}>ঊর্ধ্বতন দায়িত্বশীলের তথ্য নেই।</Text>;
   return (
     <View style={{ gap: 10, marginTop: 6 }}>
       <Text style={st.section}>আমার ঊর্ধ্বতন দায়িত্বশীল</Text>
@@ -361,17 +360,17 @@ function Welcome({ org }: { org: OrgData }) {
             ))}
           </View>
           <Text style={st.welcomeTitle}>সাংগঠনিক কাঠামো</Text>
-          <Text style={st.welcomeSub}>কেন্দ্র থেকে উপশাখা — ইউনিট, দায়িত্বশীল ও জনশক্তি এক জায়গায়। সব আপনার ফোনেই থাকে, ইন্টারনেট ছাড়াও চলে।</Text>
+          <Text style={st.welcomeSub}>ইউনিট, দায়িত্বশীল ও জনশক্তি ব্যবস্থাপনা</Text>
         </View>
         <View style={{ paddingHorizontal: 16, gap: 12, marginTop: -28 }}>
-          {org.gone ? <Notice text={`"${org.gone.name}" কাঠামোটি ${org.gone.to || 'নতুন দায়িত্বশীল'}-এর কাছে হস্তান্তর হয়েছে (${dateText(org.gone.at)})।`} /> : null}
+          {org.gone ? <Notice text={`"${org.gone.name}" ${org.gone.to || 'নতুন দায়িত্বশীল'}-এর কাছে হস্তান্তরিত · ${dateText(org.gone.at)}`} /> : null}
           <Pressable onPress={() => nav.go({ name: 'orgUnitForm', parent: null })} accessibilityRole="button" style={({ pressed }) => [st.bigAction, pressed && st.pressed]}>
             <View style={[st.bigIcon, { backgroundColor: C.navy }]}>
               <Icon name="plus" size={26} width={2.4} color={C.white} />
             </View>
             <View style={st.grow}>
               <Text style={st.actionTitle}>কাঠামো তৈরি করুন</Text>
-              <Text style={st.wrapText}>নিজের ইউনিট বানিয়ে দায়িত্বশীল, জনশক্তি ও অধীন ইউনিট (ওয়ার্ড, উপশাখা) যোগ করুন</Text>
+              <Text style={st.wrapText}>ইউনিট, দায়িত্বশীল ও জনশক্তি যোগ করুন</Text>
             </View>
             <Icon name="right" size={20} width={2} color={C.muted} />
           </Pressable>
@@ -381,13 +380,13 @@ function Welcome({ org }: { org: OrgData }) {
             </View>
             <View style={st.grow}>
               <Text style={st.actionTitle}>কোড দিয়ে যুক্ত হোন</Text>
-              <Text style={st.wrapText}>দায়িত্বশীল বা জনশক্তি হিসেবে — দায়িত্বশীলের দেওয়া এক-বারের কোড বসান</Text>
+              <Text style={st.wrapText}>দায়িত্বশীল বা জনশক্তি হিসেবে</Text>
             </View>
             <Icon name="right" size={20} width={2} color={C.muted} />
           </Pressable>
           <Pressable onPress={() => nav.go({ name: 'orgHandover', mode: 'take' })} accessibilityRole="button" style={({ pressed }) => [st.smallAction, pressed && st.pressed]}>
             <Icon name="send" size={18} width={2} color={C.blue} />
-            <Text style={st.smallText}>হস্তান্তরের কোড পেয়েছেন? পুরো কাঠামো নিন</Text>
+            <Text style={st.smallText}>হস্তান্তরের কোড দিয়ে কাঠামো নিন</Text>
           </Pressable>
           {legacy ? (
             <Pressable
@@ -407,24 +406,11 @@ function Welcome({ org }: { org: OrgData }) {
               style={({ pressed }) => [st.smallAction, pressed && st.pressed]}
             >
               <Icon name="cloud" size={18} width={2} color={C.blue} />
-              <Text style={st.smallText}>{busy ? 'আনা হচ্ছে…' : 'আগের সংস্করণে বানানো কাঠামো ফোনে আনুন'}</Text>
+              <Text style={st.smallText}>{busy ? 'আনা হচ্ছে…' : 'আগের কাঠামো আনুন'}</Text>
             </Pressable>
           ) : null}
           <MessagesEntry />
           <MyStatus />
-          <View style={st.trust}>
-            <Text style={st.trustHead}>নিরাপদ ও ব্যক্তিগত</Text>
-            {[
-              ['lock', 'কাঠামো ও ছবি শুধু আপনার ফোনে'],
-              ['cloud', 'Google Drive-এ নিজের ব্যাকআপ'],
-              ['shieldCheck', 'কোড এক-বারের, অনুমোদন ছাড়া কেউ ঢুকতে পারে না'],
-            ].map(([ic, t]) => (
-              <View key={t} style={st.trustRow}>
-                <Icon name={ic as IconName} size={16} width={2} color="#15803D" />
-                <Text style={st.trustText}>{t}</Text>
-              </View>
-            ))}
-          </View>
         </View>
       </ScrollView>
     </View>
@@ -561,7 +547,7 @@ export function UnitScreen({ id, root }: { id: string; root?: boolean }) {
         {edit ? (
           <View style={st.editBanner}>
             <Icon name="pen" size={15} width={2.2} color="#7C2D12" />
-            <Text style={st.editBannerText}>সম্পাদনা চালু — যোগ করুন, নামে চাপ দিয়ে বদলান, শেষে "সম্পন্ন"</Text>
+            <Text style={st.editBannerText}>সম্পাদনা মোড</Text>
           </View>
         ) : (
           <Pressable onPress={() => nav.go({ name: 'orgSend', unitId: unit.id })} accessibilityRole="button" style={({ pressed }) => [st.sendPill, pressed && { opacity: 0.85 }]}>
@@ -634,7 +620,7 @@ export function UnitScreen({ id, root }: { id: string; root?: boolean }) {
                     <Empty
                       icon={tab === 'resp' ? 'shieldCheck' : 'users'}
                       title={tab === 'resp' ? 'এখনো কোনো দায়িত্বশীল নেই' : 'এখনো কোনো জনশক্তি নেই'}
-                      sub={edit ? 'নিচের বোতাম থেকে নিজে লিখে বা এক-বারের কোড দিয়ে যোগ করুন' : 'সম্পাদনা চালু করলে যোগ করার বোতাম আসবে'}
+                      sub={edit ? 'নিচের বোতাম থেকে যোগ করুন' : 'যোগ করতে সম্পাদনা চালু করুন'}
                       action={edit ? undefined : { title: 'সম্পাদনা চালু করুন', onPress: toggleEdit }}
                     />
                   ) : null}
@@ -688,14 +674,14 @@ export function UnitScreen({ id, root }: { id: string; root?: boolean }) {
                 <View style={{ gap: 8, marginTop: 10 }}>
                   <Text style={st.section}>ইউনিট</Text>
                   <ManageRow icon="pen" title="ইউনিটের নাম ও এলাকা বদলান" onPress={() => nav.go({ name: 'orgUnitForm', id: unit.id })} />
-                  {root ? <ManageRow icon="send" title="কাঠামো হস্তান্তর করুন" sub="নতুন দায়িত্বশীলের ফোনে পুরো কাঠামো চলে যাবে" onPress={() => nav.go({ name: 'orgHandover', mode: 'give' })} /> : null}
+                  {root ? <ManageRow icon="send" title="কাঠামো হস্তান্তর করুন" sub="নতুন দায়িত্বশীলের কাছে" onPress={() => nav.go({ name: 'orgHandover', mode: 'give' })} /> : null}
                   <ManageRow
                     icon="trash"
                     danger
                     title={root ? 'পুরো কাঠামো মুছুন' : 'ইউনিটটি মুছুন'}
-                    sub={below ? `নিচের ${bn(below)}টি ইউনিট ও সবার তথ্যও মুছে যাবে` : undefined}
+                    sub={below ? `অধীন ${bn(below)}টি ইউনিটসহ` : undefined}
                     onPress={() =>
-                      Alert.alert(root ? 'পুরো কাঠামো মুছবেন?' : unit.name + ' মুছবেন?', 'এই ইউনিট, নিচের সব ইউনিট, দায়িত্বশীল, জনশক্তি ও ছবি এই ফোন থেকে মুছে যাবে। Drive-এ আগের ব্যাকআপ থাকলে সেখান থেকে ফেরানো যাবে।', [
+                      Alert.alert(root ? 'পুরো কাঠামো মুছবেন?' : unit.name + ' মুছবেন?', 'অধীন ইউনিট, দায়িত্বশীল, জনশক্তি ও ছবিসহ এই ফোন থেকে মুছে যাবে।', [
                         { text: 'না' },
                         { text: 'মুছুন', style: 'destructive', onPress: () => deleteUnit(unit.id).then(() => (root ? null : nav.back())).catch((e) => toast(orgError(e))) },
                       ])
@@ -706,7 +692,7 @@ export function UnitScreen({ id, root }: { id: string; root?: boolean }) {
 
               {root && !edit ? (
                 <View style={{ gap: 10, marginTop: 10 }}>
-                  {org.handover ? <Notice text={`হস্তান্তর চলছে: কোড ${prettyCode(org.handover.code)} · আর ${left(org.handover.expiresAt)} চলবে। নতুন দায়িত্বশীল কোড দিলে কাঠামো এই ফোন থেকে সরে যাবে।`} /> : null}
+                  {org.handover ? <Notice text={`হস্তান্তর চলছে · কোড ${prettyCode(org.handover.code)} · মেয়াদ ${left(org.handover.expiresAt)}`} /> : null}
                   <MyStatus />
                   <Pressable onPress={() => nav.go({ name: 'orgJoin' })} accessibilityRole="button" style={({ pressed }) => [st.smallAction, pressed && st.pressed]}>
                     <Icon name="shieldCheck" size={18} width={2} color={C.blue} />
@@ -846,7 +832,7 @@ function PendingRow({ r, onPress }: { r: JoinRequest; onPress: () => void }) {
 function CodeDialog({ code, onClose }: { code: OrgCode | null; onClose: () => void }) {
   const [copied, setCopied] = useState(false);
   if (!code) return null;
-  const msg = `ব্যক্তিগত রিপোর্ট অ্যাপে সাংগঠনিক কাঠামোতে যুক্ত হতে এই এক-বারের কোডটি ব্যবহার করুন: ${prettyCode(code.code)}\n(${code.post || 'জনশক্তি'} · ${left(code.expiresAt)} চলবে)`;
+  const msg = `ব্যক্তিগত রিপোর্ট — যুক্ত হওয়ার কোড: ${prettyCode(code.code)}\n${code.post || 'জনশক্তি'} · মেয়াদ ${left(code.expiresAt)}`;
   return (
     <Dialog visible onClose={() => { setCopied(false); onClose(); }} title={code.kind === 'resp' ? 'দায়িত্বশীল যুক্ত করার কোড' : 'জনশক্তি যুক্ত করার কোড'}>
       <View style={{ alignItems: 'center', gap: 10 }}>
@@ -854,7 +840,7 @@ function CodeDialog({ code, onClose }: { code: OrgCode | null; onClose: () => vo
           <QRCode value={'RPT-ORG:' + code.code} size={170} color={keep('#0B2434')} backgroundColor={keep('#FFFFFF')} quietZone={10} />
         </View>
         <Text style={st.bigCode}>{prettyCode(code.code)}</Text>
-        <Text style={[s.muted, { textAlign: 'center' }]}>{(code.post || 'জনশক্তি') + ' · একবারই ব্যবহার করা যাবে · আর ' + left(code.expiresAt) + ' চলবে'}</Text>
+        <Text style={[s.muted, { textAlign: 'center' }]}>{(code.post || 'জনশক্তি') + ' · এক-বারের · মেয়াদ ' + left(code.expiresAt)}</Text>
       </View>
       <View style={{ flexDirection: 'row', gap: 10 }}>
         <View style={{ flex: 1 }}>
@@ -941,7 +927,6 @@ export function UnitForm({ parent, id }: { parent?: string | null; id?: string }
             </View>
           </View>
         </Card>
-        <Text style={[s.muted, { paddingHorizontal: 4 }]}>সব তথ্য আপনার ফোনেই থাকে; ইন্টারনেট ছাড়াও তৈরি, বদল ও মোছা যায়।</Text>
       </ScrollView>
       <BottomBar>
         <Btn title={busy ? 'রাখা হচ্ছে…' : existing ? 'সংরক্ষণ করুন' : 'তৈরি করুন'} disabled={busy || !name.trim()} onPress={save} />
@@ -1032,13 +1017,12 @@ export function PersonForm({ unit, id, member }: { unit: string; id?: string; me
         <ScrollView contentContainerStyle={[s.body, { gap: 14 }]} keyboardShouldPersistTaps="handled">
           <Card style={{ gap: 12 }}>
             <Text style={st.cardHead}>কোড দিয়ে আমন্ত্রণ</Text>
-            <Text style={s.muted}>কোডটি যাঁকে দেবেন, তিনি নিজের অ্যাপে "কোড দিয়ে যুক্ত হোন"-এ বসিয়ে অনুরোধ পাঠাবেন। তাঁর ছবিসহ পুরো প্রোফাইল এখানে "Request Approval Pending" হিসেবে দেখাবে; আপনি অনুমোদন দিলেই তিনি এই পদে যুক্ত হবেন, আর পদটি তাঁর প্রোফাইলে নিজে থেকে বসে যাবে।</Text>
             {kind === 'resp' ? postChooser(codePost, setCodePost) : null}
-            {online === false ? <Notice text="কোড তৈরি করতে ইন্টারনেট ও লগইন লাগে (কাঠামোর বাকি কাজ অফলাইনেই চলে)।" /> : null}
+            {online === false ? <Notice text="কোড তৈরিতে ইন্টারনেট ও লগইন প্রয়োজন।" /> : null}
             <Btn title={busy ? 'তৈরি হচ্ছে…' : 'এক-বারের কোড তৈরি করুন'} disabled={busy || online === false || (kind === 'resp' && !codePost.trim())} onPress={makeCode} />
           </Card>
           <View style={st.trust}>
-            {['কোড একবারই চলে, ৭২ ঘণ্টা পর নিজে বাতিল', 'অনুমোদন না দিলে কেউ যুক্ত হতে পারে না', 'চালু কোড ইউনিটের সম্পাদনা মোডে দেখা ও বাতিল করা যায়'].map((t) => (
+            {['এক-বারের কোড · মেয়াদ ৭২ ঘণ্টা', 'অনুমোদন ছাড়া যুক্ত হওয়া যায় না'].map((t) => (
               <View key={t} style={st.trustRow}>
                 <Icon name="shieldCheck" size={16} width={2} color="#15803D" />
                 <Text style={st.trustText}>{t}</Text>
@@ -1221,7 +1205,6 @@ export function PersonView({ id }: { id: string }) {
             ))}
             {!rows.length ? <Text style={[s.muted, { padding: 12 }]}>আর কোনো তথ্য লেখা নেই।</Text> : null}
           </Card>
-          <Text style={[s.muted, { textAlign: 'center', fontSize: 12 }]}>বদলাতে: ইউনিটের পাতায় ✎ চেপে সম্পাদনা চালু করুন, তারপর নামে চাপ দিন</Text>
         </View>
       </ScrollView>
     </View>
@@ -1248,7 +1231,7 @@ export function RequestView({ id }: { id: string }) {
     return (
       <View style={s.screen}>
         <Header title="অনুরোধ" onBack={nav.back} />
-        <Empty icon="inbox" title="অনুরোধটি আর নেই" sub="হয়তো আগেই সিদ্ধান্ত হয়েছে বা বাতিল হয়েছে।" />
+        <Empty icon="inbox" title="অনুরোধটি আর নেই" />
       </View>
     );
   }
@@ -1319,7 +1302,6 @@ export function RequestView({ id }: { id: string }) {
               ))}
             </View>
           </View>
-          <Text style={s.muted}>অনুমোদনের পর এই পদ ও মান তাঁর অ্যাপের প্রোফাইলে নিজে থেকে বসবে।</Text>
         </Card>
       </ScrollView>
       <BottomBar>
@@ -1389,9 +1371,9 @@ export function JoinScreen() {
   }
   return (
     <View style={s.screen}>
-      <Header title="কোড দিয়ে যুক্ত হোন" subtitle="দায়িত্বশীলের দেওয়া এক-বারের কোড" onBack={nav.back} />
+      <Header title="কোড দিয়ে যুক্ত হোন" subtitle="দায়িত্বশীলের দেওয়া কোড" onBack={nav.back} />
       <ScrollView contentContainerStyle={[s.body, { gap: 14 }]} keyboardShouldPersistTaps="handled">
-        {online === false ? <Notice text="যুক্ত হতে ইন্টারনেট ও লগইন লাগে। সেটিং থেকে Google দিয়ে লগইন করুন।" /> : null}
+        {online === false ? <Notice text="ইন্টারনেট ও Google লগইন প্রয়োজন।" /> : null}
         <Card style={{ gap: 12 }}>
           <Text style={st.label}>কোড</Text>
           <TextInput
@@ -1407,13 +1389,7 @@ export function JoinScreen() {
         </Card>
         {!peek ? (
           <Card style={{ gap: 14 }}>
-            <Text style={st.cardHead}>কীভাবে কাজ করে</Text>
-            {[
-              ['key', 'আপনার দায়িত্বশীলের কাছ থেকে এক-বারের কোড নিন'],
-              ['user', 'কোড দিলে আপনার প্রোফাইল ও ছবি তাঁর কাছে যাবে'],
-              ['clock', 'তিনি অনুমোদন দেওয়া পর্যন্ত "Request Approval Pending" থাকবে'],
-              ['check', 'অনুমোদনের পর পদ ও শাখা আপনার প্রোফাইলে নিজে থেকে বসবে'],
-            ].map(([ic, t], i) => (
+            {['দায়িত্বশীলের কাছ থেকে কোড নিন', 'কোড যাচাই করে অনুরোধ পাঠান', 'অনুমোদনের পর পদ প্রোফাইলে যুক্ত হবে'].map((t, i) => (
               <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                 <View style={st.stepDot}>
                   <Text style={st.stepNum}>{bn(i + 1)}</Text>
@@ -1477,7 +1453,7 @@ export function HandoverScreen({ mode }: { mode: 'give' | 'take' }) {
   if (mode === 'take') {
     return (
       <View style={s.screen}>
-        <Header title="কাঠামো গ্রহণ" subtitle="আগের দায়িত্বশীলের দেওয়া ১৬ অক্ষরের কোড" onBack={nav.back} />
+        <Header title="কাঠামো গ্রহণ" subtitle="১৬ অক্ষরের হস্তান্তর কোড" onBack={nav.back} />
         <ScrollView contentContainerStyle={[s.body, { gap: 14 }]} keyboardShouldPersistTaps="handled">
           {result ? (
             <Card style={{ alignItems: 'center', gap: 10 }}>
@@ -1490,7 +1466,7 @@ export function HandoverScreen({ mode }: { mode: 'give' | 'take' }) {
             </Card>
           ) : (
             <Card style={{ gap: 12 }}>
-              <Text style={s.muted}>কোড দিলে পুরো কাঠামো (সব ইউনিট, দায়িত্বশীল, জনশক্তি ও ছবি) এনক্রিপ্ট অবস্থায় আপনার ফোনে আসবে, আর আগের ফোন থেকে সরে যাবে। যুক্ত হওয়ার অনুরোধও এখন থেকে আপনার কাছে আসবে।</Text>
+              <Text style={s.muted}>কাঠামোর সব তথ্য এই ফোনে আসবে এবং আগের ফোন থেকে সরে যাবে।</Text>
               <TextInput value={prettyCode(code)} onChangeText={(t) => setCode(normCode(t).slice(0, 16))} placeholder="XXXX-XXXX-XXXX-XXXX" placeholderTextColor="#8AA0AE" autoCapitalize="characters" autoCorrect={false} style={[s.input, st.codeInput]} />
               <Btn title={busy ? 'আনা হচ্ছে…' : 'কাঠামো গ্রহণ করুন'} disabled={busy || normCode(code).length !== 16} onPress={() => run(async () => setResult(await claimHandover(code)))} />
             </Card>
@@ -1499,7 +1475,7 @@ export function HandoverScreen({ mode }: { mode: 'give' | 'take' }) {
       </View>
     );
   }
-  const msg = h ? `ব্যক্তিগত রিপোর্ট অ্যাপে "${root?.name ?? ''}" সাংগঠনিক কাঠামো গ্রহণের কোড: ${prettyCode(h.code)}\nসাংগঠনিক কাঠামো → "হস্তান্তরের কোড পেয়েছেন?" এ বসান।` : '';
+  const msg = h ? `ব্যক্তিগত রিপোর্ট — "${root?.name ?? ''}" কাঠামো হস্তান্তরের কোড: ${prettyCode(h.code)}` : '';
   return (
     <View style={s.screen}>
       <Header title="কাঠামো হস্তান্তর" subtitle={root ? root.name + ' · ' + unitType(root) : undefined} onBack={nav.back} />
@@ -1510,7 +1486,7 @@ export function HandoverScreen({ mode }: { mode: 'give' | 'take' }) {
               <QRCode value={'RPT-HANDOVER:' + h.code} size={180} color={keep('#0B2434')} backgroundColor={keep('#FFFFFF')} quietZone={10} />
             </View>
             <Text style={st.bigCode}>{prettyCode(h.code)}</Text>
-            <Text style={[s.muted, { textAlign: 'center' }]}>নতুন দায়িত্বশীলকে কোডটি দিন। আর {left(h.expiresAt)} চলবে। তিনি কোড দিলেই কাঠামো তাঁর ফোনে চলে যাবে এবং এই ফোন থেকে সরে যাবে।</Text>
+            <Text style={[s.muted, { textAlign: 'center' }]}>নতুন দায়িত্বশীলকে কোডটি দিন · মেয়াদ {left(h.expiresAt)}</Text>
             <View style={{ flexDirection: 'row', gap: 10, alignSelf: 'stretch' }}>
               <View style={{ flex: 1 }}>
                 <Btn kind="outline" title={copied ? 'কপি ✓' : 'কপি'} onPress={async () => { await Clipboard.setStringAsync(h.code); setCopied(true); }} />
@@ -1540,10 +1516,9 @@ export function HandoverScreen({ mode }: { mode: 'give' | 'take' }) {
             <Card style={{ gap: 10 }}>
               <Text style={st.cardHead}>যা হবে</Text>
               {[
-                'পুরো কাঠামো (সব ইউনিট, দায়িত্বশীল, জনশক্তি ও ছবি) এনক্রিপ্ট করে পাঠানো হবে — সার্ভার ভেতরের কিছুই পড়তে পারে না।',
-                'একটি ১৬ অক্ষরের কোড তৈরি হবে, যা ৪৮ ঘণ্টা চলবে।',
-                'নতুন দায়িত্বশীল কোড দিলেই কাঠামো তাঁর অধীনে চলে যাবে; এই ফোন থেকে সরে যাবে।',
-                'যুক্ত মানুষ ও অপেক্ষমাণ অনুরোধও নতুন দায়িত্বশীলের কাছে যাবে।',
+                'সব ইউনিট, দায়িত্বশীল, জনশক্তি ও ছবি এনক্রিপ্ট করে পাঠানো হবে',
+                '১৬ অক্ষরের কোড · মেয়াদ ৪৮ ঘণ্টা',
+                'কোড দিলেই কাঠামো ও অনুরোধ নতুন দায়িত্বশীলের কাছে যাবে',
               ].map((t, i) => (
                 <View key={i} style={st.trustRow}>
                   <View style={st.stepDotSm}>
@@ -1553,7 +1528,7 @@ export function HandoverScreen({ mode }: { mode: 'give' | 'take' }) {
                 </View>
               ))}
             </Card>
-            <Notice text="হস্তান্তরের আগে Drive-এ একটি ব্যাকআপ নিয়ে রাখা ভালো।" />
+            <Notice text="হস্তান্তরের আগে Drive-এ ব্যাকআপ নিন।" />
             <Btn title={busy ? 'তৈরি হচ্ছে…' : 'হস্তান্তরের কোড তৈরি করুন'} disabled={busy || !root} onPress={() => run(async () => { await startHandover(); })} />
           </>
         )}

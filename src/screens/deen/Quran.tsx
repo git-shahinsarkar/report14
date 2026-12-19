@@ -146,7 +146,7 @@ export default function Quran() {
             <Text style={st.aodTr}>{aod.tr}</Text>
           </>
         ) : (
-          <Text style={s.muted}>{t('ইন্টারনেট সংযোগ পেলে আজকের আয়াত দেখাবে।', "Today's ayah will appear when you're online.")}</Text>
+          <Text style={s.muted}>{t('আজকের আয়াতের জন্য ইন্টারনেট প্রয়োজন।', "Today's ayah will appear when you're online.")}</Text>
         )}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <Pressable onPress={() => nav.go({ name: 'quranRead', surah: as, ayah: aa })} accessibilityRole="link" style={{ flex: 1 }}>
@@ -158,7 +158,7 @@ export default function Quran() {
         </View>
       </View>
 
-      <SectionHead title={favs.length ? t('প্রিয় সূরা', 'Favourite surahs') : t('বেশি পড়া সূরা', 'Popular surahs')} sub={favs.length ? undefined : t('তালিকায় ☆ চাপ দিয়ে নিজের প্রিয় সূরা রাখুন', 'Tap ☆ in the list to add your own')} />
+      <SectionHead title={favs.length ? t('প্রিয় সূরা', 'Favourite surahs') : t('বেশি পড়া সূরা', 'Popular surahs')} sub={favs.length ? undefined : t('☆ চেপে প্রিয় সূরা যোগ করুন', 'Tap ☆ in the list to add your own')} />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
         {favList.map((n) => (
           <Pressable key={n} onPress={() => nav.go({ name: 'quranRead', surah: n })} accessibilityRole="button" style={st.fav}>
@@ -248,7 +248,7 @@ export default function Quran() {
           ListEmptyComponent={
             <Animated.View style={rowAnim}>
               <Text style={[s.muted, { padding: 18, textAlign: 'center' }]}>
-                {tab === 'b' ? t('আয়াতের পাশে বুকমার্ক চাপলে এখানে জমা হবে।', 'Tap the bookmark next to an ayah to save it here.') : t('কিছু পাওয়া যায়নি', 'Nothing found')}
+                {tab === 'b' ? t('কোনো বুকমার্ক নেই।', 'Tap the bookmark next to an ayah to save it here.') : t('কিছু পাওয়া যায়নি', 'Nothing found')}
               </Text>
             </Animated.View>
           }

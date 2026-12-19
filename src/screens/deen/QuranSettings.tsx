@@ -80,7 +80,7 @@ export function QuranSettings({ visible, onClose, prefs, setPrefs }: Props) {
   return (
     <Dialog visible={visible} onClose={onClose} title={t('কুরআনের সেটিং', 'Quran settings')}>
       <Text style={st.h}>{t('অনুবাদের ভাষা', 'Translation language')}</Text>
-      {err ? <Text style={st.muted}>{t('ইন্টারনেট সংযোগ লাগবে — অনুবাদের তালিকা আনা গেল না।', 'Internet needed — could not load the list of translations.')}</Text> : null}
+      {err ? <Text style={st.muted}>{t('অনুবাদের তালিকা আনা যায়নি। ইন্টারনেট সংযোগ দেখুন।', 'Internet needed — could not load the list of translations.')}</Text> : null}
       {!eds && !err ? <ActivityIndicator color={C.blue} /> : null}
       {eds ? (
         <View style={st.wrap}>
@@ -183,7 +183,7 @@ export function QuranSettings({ visible, onClose, prefs, setPrefs }: Props) {
       <View style={st.autoRow}>
         <View style={{ flex: 1 }}>
           <Text style={st.edName}>{t('আজকের কুরআন', "Today's Quran")}</Text>
-          <Text style={st.muted}>{t('প্রতিদিন সকাল ৭টায় একটি আয়াত, চাপ দিলে সরাসরি সেই আয়াতে', 'One ayah every day at 7 am; tap to open it')}</Text>
+          <Text style={st.muted}>{t('প্রতিদিন সকাল ৭টায়', 'One ayah every day at 7 am; tap to open it')}</Text>
         </View>
         <Switch value={prefs.nq} onValueChange={(v) => { setPrefs({ nq: v }).then(() => v && syncDeenNotifications({ force: true, ask: true })); }} trackColor={{ true: C.blue, false: C.line }} thumbColor={C.white} accessibilityLabel={t('আজকের কুরআন নোটিফিকেশন', "Today's Quran notification")} />
       </View>
@@ -192,7 +192,7 @@ export function QuranSettings({ visible, onClose, prefs, setPrefs }: Props) {
       <View style={st.autoRow}>
         <View style={{ flex: 1 }}>
           <Text style={st.edName}>{t('অটো ডাউনলোড', 'Auto download')}</Text>
-          <Text style={st.muted}>{t('যে সূরা পড়বেন বা শুনবেন তা ফোনে থেকে যাবে, পরে ইন্টারনেট ছাড়াই চলবে', 'Surahs you read or listen to stay on the phone and work without internet later')}</Text>
+          <Text style={st.muted}>{t('পড়া ও শোনা সূরা অফলাইনে থাকবে', 'Surahs you read or listen to stay on the phone and work without internet later')}</Text>
         </View>
         <Switch
           value={prefs.auto}

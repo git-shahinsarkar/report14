@@ -87,7 +87,7 @@ export default function Profile() {
                 );
               })}
             </View>
-            <Text style={s.muted}>মাসে চাপ দিলে সেই মাসের একনজরে রিপোর্ট খুলবে</Text>
+            <Text style={s.muted}>মাসে চাপ দিয়ে রিপোর্ট দেখুন</Text>
           </Card>
 
           <SettingsList />

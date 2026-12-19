@@ -5,7 +5,6 @@ import * as TaskManager from 'expo-task-manager';
 import { dateKey } from '../../bn';
 import { audioNow, setAutoDownload, setListenHandler, setRate } from '../../audio';
 import { useOnForeground } from '../../cloud';
-import { useLang } from '../../i18n';
 import { useDeenPrefs } from '../../deen/prefs';
 import { DEEN_NOTIFY_TASK, reportWritten, syncDeenNotifications } from '../../deen/notify';
 import { addListen } from '../../deen/seerah';
@@ -17,7 +16,6 @@ import { useDoc, useMonth } from '../../store';
  */
 export function DeenSync() {
   const [prefs] = useDeenPrefs();
-  const lang = useLang();
   const namaz = useDoc('namaz');
   const today = dateKey(new Date());
   const month = useMonth(today.slice(0, 7));
@@ -52,7 +50,7 @@ export function DeenSync() {
     return () => {
       if (timer.current) clearTimeout(timer.current);
     };
-  }, [prefs.nq, prefs.nh, prefs.nr, prefs.tr, lang, namaz?.e4, namaz?.fmt, writtenToday]);
+  }, [prefs.nq, prefs.nh, prefs.nr, prefs.tr, namaz?.e4, namaz?.fmt, writtenToday]);
 
   // অ্যাপ কয়েক দিন না খুললেও নোটিফিকেশন যেন না ফুরায়: পেছনের কাজ দিনে কয়েকবার টাটকা করে
   useEffect(() => {

@@ -44,7 +44,7 @@ export default function SignScreen({ req }: { req: SignRequest }) {
 
         {mine.text === '' ? (
           <Card>
-            <Text style={st.text}>আপনার সিগনেচার এখনো ঠিক করা হয়নি। আগে সেটিং থেকে সিগনেচার বেছে নিন।</Text>
+            <Text style={st.text}>আগে সেটিং থেকে সিগনেচার সেট করুন।</Text>
             <Btn title="সিগনেচার ঠিক করুন" onPress={() => nav.go({ name: 'settings', section: 'sign' })} />
           </Card>
         ) : qr ? (
@@ -54,7 +54,7 @@ export default function SignScreen({ req }: { req: SignRequest }) {
                 <QRCode value={qr} size={250} color={keep('#0B2434')} backgroundColor={keep('#FFFFFF')} quietZone={10} />
               </View>
               <SignText text={mine.text} font={mine.font} size={30} color={C.blue} />
-              <Text style={[st.text, { textAlign: 'center' }]}>জনশক্তিকে তাঁর ফোন দিয়ে এই QR স্ক্যান করতে বলুন। স্ক্যান হলেই সিগনেচার তাঁর রিপোর্টে বসে যাবে।</Text>
+              <Text style={[st.text, { textAlign: 'center' }]}>জনশক্তি এই QR স্ক্যান করলে সিগনেচার যুক্ত হবে।</Text>
             </Card>
             <Btn kind="outline" title="শেষ" onPress={nav.back} />
           </>
